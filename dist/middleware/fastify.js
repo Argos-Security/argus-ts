@@ -1,0 +1,77 @@
+"use strict";
+/**
+ * Jidar SDK - Fastify Middleware
+ */
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.jidarFastify = void 0;
+const DEFAULT_EXCLUDE_PATHS = ['/health', '/metrics', '/_health'];
+const jidarFastify = async (fastify, options) => {
+    const { client, mode = 'async', includeHeaders = true, excludePaths = DEFAULT_EXCLUDE_PATHS, identityHeader = 'X-User-ID', } = options;
+    fastify.addHook('preHandler', async (request, reply) => {
+        if (excludePaths.some(path => request.url.startsWith(path))) {
+            return;
+        }
+        // Check if IP is blocked (fail-fast)
+        const clientIp = getClientIp(request);
+        if (clientIp && clientIp !== 'unknown') {
+            try {
+                const result = await client.isBlocked(clientIp);
+                if (result.blocked) {
+                    reply.header('X-Jidar-Verdict', 'block');
+                    reply.header('X-Jidar-Reason', 'ip_blocked:' + result.reason);
+                    return reply.status(403).send({
+                        error: 'blocked',
+                        reason: 'IP blocked by Jidar: ' + result.reason,
+                    });
+                }
+            }
+            catch (error) {
+                console.error('[Jidar] Error checking blocklist:', error);
+            }
+        }
+        const payload = {
+            event_type: request.method.toLowerCase(),
+            path: request.url,
+            user_id: getUserId(request, identityHeader) || 'anonymous',
+            ip_address: clientIp,
+            status: 'success',
+        };
+        if (includeHeaders) {
+            payload.headers = request.headers;
+        }
+        try {
+            if (mode === 'sync') {
+                const event = await client.ingest(payload, { source: 'middleware-fastify-sync' });
+                const decision = await client.getDecision(event.ID);
+                request.jidarDecision = decision;
+                if (decision.verdict.toLowerCase() === 'block') {
+                    return reply.status(403).send({ error: 'blocked', reason: decision.reason });
+                }
+            }
+            else {
+                client.queueEvent(payload, { source: 'middleware-fastify-async' });
+            }
+        }
+        catch (error) {
+            console.error('[Jidar] Error processing request:', error);
+        }
+    });
+    fastify.addHook('onSend', async (request, reply) => {
+        const decision = request.jidarDecision;
+        reply.header('X-Jidar-Verdict', decision?.verdict || 'allow');
+        reply.header('X-Jidar-Reason', decision?.reason || (mode === 'async' ? 'async_pending' : 'sync_complete'));
+    });
+};
+exports.jidarFastify = jidarFastify;
+function getClientIp(request) {
+    const forwarded = request.headers['x-forwarded-for'];
+    if (forwarded)
+        return forwarded.split(',')[0].trim();
+    return request.ip || 'unknown';
+}
+function getUserId(request, header) {
+    const userId = request.headers[header.toLowerCase()];
+    if (userId)
+        return userId;
+    return undefined;
+}

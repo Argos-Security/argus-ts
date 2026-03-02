@@ -1,0 +1,136 @@
+/**
+ * Jidar SDK - Express Middleware
+ */
+
+import { Request, Response, NextFunction, RequestHandler } from 'express';
+import { JidarClient } from '../client';
+import { Decision } from '../types';
+
+export interface ExpressMiddlewareOptions {
+  mode?: 'sync' | 'async';
+  includeHeaders?: boolean;
+  includeBody?: boolean;
+  excludePaths?: string[];
+  identityHeader?: string;
+}
+
+const DEFAULT_EXCLUDE_PATHS = ['/health', '/metrics', '/_health'];
+
+export function createExpressMiddleware(
+  client: JidarClient,
+  options: ExpressMiddlewareOptions = {}
+): RequestHandler {
+  const {
+    mode = 'async',
+    includeHeaders = true,
+    includeBody = false,
+    excludePaths = DEFAULT_EXCLUDE_PATHS,
+    identityHeader = 'X-User-ID',
+  } = options;
+
+  return async (req: Request, res: Response, next: NextFunction) => {
+    // Skip excluded paths
+    if (excludePaths.some(path => req.path.startsWith(path))) {
+      return next();
+    }
+
+    // Check if IP is blocked (fail-fast)
+    const clientIp = getClientIp(req);
+    if (clientIp && clientIp !== 'unknown') {
+      try {
+        const result = await client.isBlocked(clientIp);
+        if (result.blocked) {
+          res.setHeader('X-Jidar-Verdict', 'block');
+          res.setHeader('X-Jidar-Reason', 'ip_blocked:' + result.reason);
+          return res.status(403).json({
+            error: 'blocked',
+            reason: 'IP blocked by Jidar: ' + result.reason,
+          });
+        }
+      } catch (error) {
+        console.error('[Jidar] Error checking blocklist:', error);
+      }
+    }
+
+    // Build payload
+    const payload: Record<string, unknown> = {
+      event_type: req.method.toLowerCase(),
+      path: req.path,
+      user_id: getUserId(req, identityHeader) || 'anonymous',
+      ip_address: clientIp,
+      status: 'success',
+    };
+
+    if (includeHeaders) {
+      payload.headers = req.headers as Record<string, unknown>;
+    }
+
+    if (includeBody && req.body) {
+      payload.body = req.body;
+    }
+
+    try {
+      if (mode === 'sync') {
+        // Wait for decision
+        const event = await client.ingest(payload, { source: 'middleware-express-sync' });
+        const decision = await client.getDecision(event.ID);
+
+        // Add decision to request
+        (req as Request & { jidarDecision?: Decision }).jidarDecision = decision;
+
+        if (decision.verdict.toLowerCase() === 'block') {
+          return res.status(403).json({
+            error: 'blocked',
+            reason: decision.reason,
+          });
+        }
+      } else {
+        // Queue and continue
+        client.queueEvent(payload, { source: 'middleware-express-async' });
+      }
+    } catch (error) {
+      console.error('[Jidar] Error processing request:', error);
+    }
+
+    // Add response headers
+    const originalJson = res.json.bind(res);
+    res.json = (body: unknown) => {
+      res.setHeader('X-Jidar-Verdict', mode === 'sync' ? 
+        ((req as Request & { jidarDecision?: Decision }).jidarDecision?.verdict || 'allow') : 
+        'allow');
+      res.setHeader('X-Jidar-Reason', mode === 'sync' ? 
+        ((req as Request & { jidarDecision?: Decision }).jidarDecision?.reason || 'sync_complete') : 
+        'async_pending');
+      return originalJson(body);
+    };
+
+    next();
+  };
+}
+
+function getClientIp(req: Request): string {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (forwarded) {
+    return (forwarded as string).split(',')[0].trim();
+  }
+  
+  const realIp = req.headers['x-real-ip'];
+  if (realIp) {
+    return realIp as string;
+  }
+  
+  return req.ip || req.socket.remoteAddress || 'unknown';
+}
+
+function getUserId(req: Request, header: string): string | undefined {
+  const userId = req.headers[header.toLowerCase()];
+  if (userId) return userId as string;
+  
+  // Check common auth headers
+  for (const h of ['x-user-id', 'x-auth-user-id', 'remote-user']) {
+    const value = req.headers[h];
+    if (value) return value as string;
+  }
+  
+  return undefined;
+}
