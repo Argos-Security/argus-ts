@@ -4,11 +4,11 @@ A production-grade TypeScript/JavaScript SDK for integrating Jidar security serv
 
 ## Features
 
-- **Production Ready**: Circuit breaker, retry with exponential backoff
-- **Framework Middleware**: Express, Fastify, Koa, Next.js
-- **Offline Resilience**: Local event queue for high-throughput
-- **Full TypeScript**: Complete type definitions
-- **Zero Dependencies**: Uses native fetch API
+- **Security at AI Speed**: Modern threat prevention for high-performance TS/JS apps.
+- **Zero Latency**: Blazing fast async ingestion using native fetch and non-blocking queues.
+- **Hybrid Security Model**: Switch between async visibility and sync enforcement.
+- **Framework First**: Native middleware for Express, Fastify, Koa, and Next.js.
+- **Production Grade**: Battle-tested circuit breaker and exponential backoff patterns.
 
 ## Installation
 
@@ -129,6 +129,20 @@ const client = createClient({
   queueSize: 1000,             // Event queue size
 });
 ```
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `apiKey` | string | (required) | Your Jidar API Key |
+| `baseURL` | string | `http://localhost:7656` | Jidar API base URL |
+| `timeout` | number | `30000` | Request timeout (ms) |
+| `maxRetries` | number | `3` | Maximum retry attempts |
+| `retryStrategy` | string | `'exponential'` | `'linear'` or `'exponential'` |
+| `retryBaseDelay` | number | `500` | Base delay (ms) |
+| `retryMaxDelay` | number | `30000` | Max delay cap (ms) |
+| `retryJitter` | boolean | `true` | Add randomness |
+| `circuitBreakerThreshold` | number | `5` | Failures before circuit opens |
+| `circuitBreakerTimeout` | number | `60000` | Circuit reset timeout (ms) |
+| `queueSize` | number | `1000` | Event queue size |
 
 ## Middleware Options
 
