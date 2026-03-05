@@ -27,7 +27,7 @@ export interface JidarOptions {
   queueSize?: number;
 }
 
-export interface JidarConfig extends Required<JidarOptions> {}
+export interface JidarConfig extends Required<JidarOptions> { }
 
 /** Event response from Jidar API */
 export interface Event {
@@ -66,6 +66,16 @@ export interface Session {
   ended_at?: string;
   user_agent?: string;
   ip_address?: string;
+}
+
+/** Result of an access check */
+export interface BlockStatus {
+  ip_blocked: boolean;
+  ip_reason: string;
+  user_blocked: boolean;
+  user_reason: string;
+  blocked: boolean;
+  block_reason: string;
 }
 
 /** Custom error classes */

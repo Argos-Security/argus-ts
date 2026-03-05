@@ -23,6 +23,7 @@ import {
   JidarTimeoutError,
   JidarCircuitOpenError,
   JidarValidationError,
+  BlockStatus,
 } from './types';
 
 const DEFAULT_BASE_URL = 'http://localhost:7656';
@@ -73,7 +74,7 @@ export class JidarClient {
 
   private isCircuitOpen(): boolean {
     if (!this.circuitOpen) return false;
-    
+
     if (this.lastFailureTime) {
       const elapsed = Date.now() - this.lastFailureTime;
       if (elapsed > this.config.circuitBreakerTimeout) {
@@ -83,14 +84,14 @@ export class JidarClient {
         return false;
       }
     }
-    
+
     return true;
   }
 
   private recordFailure(): void {
     this.failureCount++;
     this.lastFailureTime = Date.now();
-    
+
     if (this.failureCount >= this.config.circuitBreakerThreshold) {
       this.circuitOpen = true;
       console.warn(`[Jidar] Circuit breaker opened after ${this.failureCount} failures`);
@@ -104,19 +105,19 @@ export class JidarClient {
 
   private calculateDelay(attempt: number): number {
     let delay: number;
-    
+
     if (this.config.retryStrategy === 'linear') {
       delay = this.config.retryBaseDelay * attempt;
     } else {
       delay = this.config.retryBaseDelay * Math.pow(2, attempt - 1);
     }
-    
+
     delay = Math.min(delay, this.config.retryMaxDelay);
-    
+
     if (this.config.retryJitter) {
       delay = delay * (0.5 + Math.random() * 0.5);
     }
-    
+
     return delay;
   }
 
@@ -132,7 +133,7 @@ export class JidarClient {
 
     let lastError: Error = new JidarError('Unknown error');
     const url = new URL(endpoint, this.config.baseURL);
-    
+
     if (params) {
       Object.entries(params).forEach(([key, value]) => {
         url.searchParams.append(key, value);
@@ -156,20 +157,20 @@ export class JidarClient {
         }
 
         const errorText = await response.text();
-        
+
         if (response.status === 401) {
           throw new JidarAuthenticationError('Invalid API key', response.status, errorText);
         }
-        
+
         if (response.status === 429) {
           const retryAfter = parseFloat(response.headers.get('Retry-After') || '60');
           throw new JidarRateLimitError('Rate limit exceeded', response.status, errorText, retryAfter);
         }
-        
+
         if (response.status >= 500) {
           throw new JidarAPIError(`Server error: ${response.status}`, response.status, errorText);
         }
-        
+
         throw new JidarAPIError(`API error: ${response.status}`, response.status, errorText);
 
       } catch (error) {
@@ -304,11 +305,64 @@ export class JidarClient {
   async isBlocked(ip: string): Promise<{ blocked: boolean; reason: string }> {
     const response = await this.request<{ blocked: boolean; reason: string }>(
       'GET',
-      '/api/v1/admin/blocklist/check',
+      '/api/v1/admin/blocklist/ip/check',
       undefined,
       { ip }
     );
     return response;
+  }
+
+  /**
+   * Check if a user_id is blocked in Jidar.
+   */
+  async isUserBlocked(userId: string): Promise<{ blocked: boolean; reason: string }> {
+    const response = await this.request<{ blocked: boolean; reason: string }>(
+      'GET',
+      '/api/v1/admin/blocklist/user/check',
+      undefined,
+      { user_id: userId }
+    );
+    return response;
+  }
+
+  /**
+   * Check if an IP or user_id is blocked.
+   */
+  async checkAccess(ip?: string, userId?: string): Promise<BlockStatus> {
+    const status: BlockStatus = {
+      ip_blocked: false,
+      ip_reason: '',
+      user_blocked: false,
+      user_reason: '',
+      blocked: false,
+      block_reason: '',
+    };
+
+    if (ip) {
+      const result = await this.isBlocked(ip);
+      if (result.blocked) {
+        status.ip_blocked = true;
+        status.ip_reason = result.reason || '';
+        status.blocked = true;
+        status.block_reason = result.reason || '';
+      }
+    }
+
+    if (userId) {
+      const result = await this.isUserBlocked(userId);
+      if (result.blocked) {
+        status.user_blocked = true;
+        status.user_reason = result.reason || '';
+        status.blocked = true;
+        if (!status.block_reason) {
+          status.block_reason = result.reason || '';
+        } else {
+          status.block_reason = `${status.block_reason}; ${result.reason || ''}`;
+        }
+      }
+    }
+
+    return status;
   }
 
   /**
