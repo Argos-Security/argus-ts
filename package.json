@@ -22,13 +22,20 @@
   ],
   "license": "MIT",
   "authors": [
-    { "name": "Jidar Team", "email": "team@jidar.io" }
+    {
+      "name": "Jidar Team",
+      "email": "team@jidar.io"
+    }
   ],
   "devDependencies": {
-    "@types/node": "^20.0.0",
+    "@types/express": "^5.0.6",
+    "@types/koa": "^3.0.1",
+    "@types/node": "^20.19.37",
     "eslint": "^8.0.0",
-    "typescript": "^5.0.0",
+    "fastify": "^5.8.2",
     "tsup": "^8.0.0",
+    "tsx": "^4.21.0",
+    "typescript": "^5.0.0",
     "vitest": "^1.0.0"
   },
   "peerDependencies": {

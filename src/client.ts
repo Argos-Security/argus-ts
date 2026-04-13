@@ -24,6 +24,8 @@ import {
   JidarCircuitOpenError,
   JidarValidationError,
   BlockStatus,
+  ProxyOptions,
+  ProxyResponse,
 } from './types';
 
 const DEFAULT_BASE_URL = 'http://localhost:7656';
@@ -156,6 +158,12 @@ export class JidarClient {
           return data as T;
         }
 
+        // Handle 403 with event data (ingest returns event even when blocked)
+        if (response.status === 403 && endpoint === '/api/v1/ingest') {
+          const data = await response.json();
+          return data as T;
+        }
+
         const errorText = await response.text();
 
         if (response.status === 401) {
@@ -230,6 +238,8 @@ export class JidarClient {
     }
 
     const response = await this.request<Event>('POST', '/api/v1/ingest', data);
+    // Normalize ID field (API returns event_id, we use ID)
+    (response as Record<string, unknown>).ID = response.event_id || response.id || response.ID || 'unknown';
     return response;
   }
 
@@ -363,6 +373,22 @@ export class JidarClient {
     }
 
     return status;
+  }
+
+  /**
+   * Proxy a request to a third-party API through Jidar.
+   * Applies security checks (IP/user blocklist) before forwarding.
+   */
+  async proxy(options: ProxyOptions): Promise<ProxyResponse> {
+    const data = {
+      url: options.url,
+      method: options.method,
+      headers: options.headers || {},
+      body: options.body,
+    };
+
+    const response = await this.request<ProxyResponse>('POST', '/api/v1/proxy', data);
+    return response;
   }
 
   /**

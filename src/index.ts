@@ -48,6 +48,9 @@ export {
   isAllowed,
   isBlocked,
   isPending,
+  ProxyOptions,
+  ProxyResponse,
+  ProxySecurityResult,
 } from './types';
 
 export * from './middleware';

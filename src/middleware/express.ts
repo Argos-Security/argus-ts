@@ -73,15 +73,22 @@ export function createExpressMiddleware(
       if (mode === 'sync') {
         // Wait for decision
         const event = await client.ingest(payload, { source: 'middleware-express-sync' });
-        const decision = await client.getDecision(event.ID);
+        
+        // Use signal from ingest response directly
+        const signal = event.verdict || event.signal || 'ALLOW';
+        const verdict = signal.toLowerCase() === 'block' ? 'block' : 'allow';
+        const reason = event.anomaly_score !== undefined 
+          ? `anomaly_score=${event.anomaly_score}` 
+          : 'ingest_response';
 
         // Add decision to request
+        const decision: Decision = { verdict, reason };
         (req as Request & { jidarDecision?: Decision }).jidarDecision = decision;
 
-        if (decision.verdict.toLowerCase() === 'block') {
+        if (verdict === 'block') {
           return res.status(403).json({
             error: 'blocked',
-            reason: decision.reason,
+            reason: reason,
           });
         }
       } else {

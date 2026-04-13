@@ -32,14 +32,20 @@ export interface JidarConfig extends Required<JidarOptions> { }
 /** Event response from Jidar API */
 export interface Event {
   ID: string;
-  SessionID: string;
-  EnvironmentID: string;
-  Time: string;
-  Payload: Record<string, unknown>;
+  id?: string;
+  event_id?: string;
+  SessionID?: string;
+  EnvironmentID?: string;
+  Time?: string;
+  Payload?: Record<string, unknown>;
   Session?: Session;
   Environment?: Record<string, unknown>;
   Decision?: Decision;
   Investigations?: Investigation[];
+  // Signal from ingest response (for middleware use)
+  verdict?: string;
+  signal?: string;
+  anomaly_score?: number;
 }
 
 /** Decision/verdict from Jidar API */
@@ -147,4 +153,25 @@ export function isBlocked(decision: Decision): boolean {
 
 export function isPending(decision: Decision): boolean {
   return decision.verdict.toLowerCase() === 'pending';
+}
+
+export interface ProxyOptions {
+  url: string;
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
+  headers?: Record<string, string>;
+  body?: unknown;
+}
+
+export interface ProxySecurityResult {
+  verdict: 'allow' | 'block';
+  reason?: string;
+  client_ip: string;
+  blocked: boolean;
+}
+
+export interface ProxyResponse {
+  status: number;
+  headers: Record<string, string>;
+  body: unknown;
+  jidar: ProxySecurityResult;
 }

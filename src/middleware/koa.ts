@@ -63,13 +63,20 @@ export function createKoaMiddleware(options: KoaMiddlewareOptions) {
     try {
       if (mode === 'sync') {
         const event = await client.ingest(payload, { source: 'middleware-koa-sync' });
-        const decision = await client.getDecision(event.ID);
         
+        // Use signal from ingest response directly
+        const signal = event.verdict || event.signal || 'ALLOW';
+        const verdict = signal.toLowerCase() === 'block' ? 'block' : 'allow';
+        const reason = event.anomaly_score !== undefined 
+          ? `anomaly_score=${event.anomaly_score}` 
+          : 'ingest_response';
+        
+        const decision: Decision = { verdict, reason };
         (ctx as Context & { jidarDecision?: Decision }).jidarDecision = decision;
 
-        if (decision.verdict.toLowerCase() === 'block') {
+        if (verdict === 'block') {
           ctx.status = 403;
-          ctx.body = { error: 'blocked', reason: decision.reason };
+          ctx.body = { error: 'blocked', reason: reason };
           return;
         }
       } else {

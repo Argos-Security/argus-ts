@@ -66,12 +66,19 @@ export const jidarFastify: FastifyPluginCallback<FastifyMiddlewareOptions> = asy
     try {
       if (mode === 'sync') {
         const event = await client.ingest(payload, { source: 'middleware-fastify-sync' });
-        const decision = await client.getDecision(event.ID);
         
+        // Use signal from ingest response directly
+        const signal = event.verdict || event.signal || 'ALLOW';
+        const verdict = signal.toLowerCase() === 'block' ? 'block' : 'allow';
+        const reason = event.anomaly_score !== undefined 
+          ? `anomaly_score=${event.anomaly_score}` 
+          : 'ingest_response';
+        
+        const decision: Decision = { verdict, reason };
         (request as Request & { jidarDecision?: Decision }).jidarDecision = decision;
 
-        if (decision.verdict.toLowerCase() === 'block') {
-          return reply.status(403).send({ error: 'blocked', reason: decision.reason });
+        if (verdict === 'block') {
+          return reply.status(403).send({ error: 'blocked', reason: reason });
         }
       } else {
         client.queueEvent(payload, { source: 'middleware-fastify-async' });

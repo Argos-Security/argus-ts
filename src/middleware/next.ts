@@ -76,11 +76,17 @@ export function createNextMiddleware(options: NextMiddlewareOptions) {
     try {
       if (mode === 'sync') {
         const event = await client.ingest(payload, { source: 'middleware-next-sync' });
-        const decision = await client.getDecision(event.ID);
+        
+        // Use signal from ingest response directly
+        const signal = event.verdict || event.signal || 'ALLOW';
+        const verdict = signal.toLowerCase() === 'block' ? 'block' : 'allow';
+        const reason = event.anomaly_score !== undefined 
+          ? `anomaly_score=${event.anomaly_score}` 
+          : 'ingest_response';
 
-        if (decision.verdict.toLowerCase() === 'block') {
+        if (verdict === 'block') {
           return NextResponse.json(
-            { error: 'blocked', reason: decision.reason },
+            { error: 'blocked', reason: reason },
             { status: 403 }
           );
         }

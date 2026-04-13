@@ -195,6 +195,10 @@ var JidarClient = class {
           const data = await response.json();
           return data;
         }
+        if (response.status === 403 && endpoint === "/api/v1/ingest") {
+          const data = await response.json();
+          return data;
+        }
         const errorText = await response.text();
         if (response.status === 401) {
           throw new JidarAuthenticationError("Invalid API key", response.status, errorText);
@@ -315,10 +319,72 @@ var JidarClient = class {
   async isBlocked(ip) {
     const response = await this.request(
       "GET",
-      "/api/v1/admin/blocklist/check",
+      "/api/v1/admin/blocklist/ip/check",
       void 0,
       { ip }
     );
+    return response;
+  }
+  /**
+   * Check if a user_id is blocked in Jidar.
+   */
+  async isUserBlocked(userId) {
+    const response = await this.request(
+      "GET",
+      "/api/v1/admin/blocklist/user/check",
+      void 0,
+      { user_id: userId }
+    );
+    return response;
+  }
+  /**
+   * Check if an IP or user_id is blocked.
+   */
+  async checkAccess(ip, userId) {
+    const status = {
+      ip_blocked: false,
+      ip_reason: "",
+      user_blocked: false,
+      user_reason: "",
+      blocked: false,
+      block_reason: ""
+    };
+    if (ip) {
+      const result = await this.isBlocked(ip);
+      if (result.blocked) {
+        status.ip_blocked = true;
+        status.ip_reason = result.reason || "";
+        status.blocked = true;
+        status.block_reason = result.reason || "";
+      }
+    }
+    if (userId) {
+      const result = await this.isUserBlocked(userId);
+      if (result.blocked) {
+        status.user_blocked = true;
+        status.user_reason = result.reason || "";
+        status.blocked = true;
+        if (!status.block_reason) {
+          status.block_reason = result.reason || "";
+        } else {
+          status.block_reason = `${status.block_reason}; ${result.reason || ""}`;
+        }
+      }
+    }
+    return status;
+  }
+  /**
+   * Proxy a request to a third-party API through Jidar.
+   * Applies security checks (IP/user blocklist) before forwarding.
+   */
+  async proxy(options) {
+    const data = {
+      url: options.url,
+      method: options.method,
+      headers: options.headers || {},
+      body: options.body
+    };
+    const response = await this.request("POST", "/api/v1/proxy", data);
     return response;
   }
   /**
@@ -378,12 +444,15 @@ function createExpressMiddleware(client, options = {}) {
     try {
       if (mode === "sync") {
         const event = await client.ingest(payload, { source: "middleware-express-sync" });
-        const decision = await client.getDecision(event.ID);
+        const signal = event.verdict || event.signal || "ALLOW";
+        const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
+        const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
+        const decision = { verdict, reason };
         req.jidarDecision = decision;
-        if (decision.verdict.toLowerCase() === "block") {
+        if (verdict === "block") {
           return res.status(403).json({
             error: "blocked",
-            reason: decision.reason
+            reason
           });
         }
       } else {
@@ -465,10 +534,13 @@ var jidarFastify = async (fastify, options) => {
     try {
       if (mode === "sync") {
         const event = await client.ingest(payload, { source: "middleware-fastify-sync" });
-        const decision = await client.getDecision(event.ID);
+        const signal = event.verdict || event.signal || "ALLOW";
+        const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
+        const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
+        const decision = { verdict, reason };
         request.jidarDecision = decision;
-        if (decision.verdict.toLowerCase() === "block") {
-          return reply.status(403).send({ error: "blocked", reason: decision.reason });
+        if (verdict === "block") {
+          return reply.status(403).send({ error: "blocked", reason });
         }
       } else {
         client.queueEvent(payload, { source: "middleware-fastify-async" });
@@ -536,11 +608,14 @@ function createKoaMiddleware(options) {
     try {
       if (mode === "sync") {
         const event = await client.ingest(payload, { source: "middleware-koa-sync" });
-        const decision2 = await client.getDecision(event.ID);
+        const signal = event.verdict || event.signal || "ALLOW";
+        const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
+        const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
+        const decision2 = { verdict, reason };
         ctx.jidarDecision = decision2;
-        if (decision2.verdict.toLowerCase() === "block") {
+        if (verdict === "block") {
           ctx.status = 403;
-          ctx.body = { error: "blocked", reason: decision2.reason };
+          ctx.body = { error: "blocked", reason };
           return;
         }
       } else {
@@ -607,10 +682,12 @@ function createNextMiddleware(options) {
     try {
       if (mode === "sync") {
         const event = await client.ingest(payload, { source: "middleware-next-sync" });
-        const decision = await client.getDecision(event.ID);
-        if (decision.verdict.toLowerCase() === "block") {
+        const signal = event.verdict || event.signal || "ALLOW";
+        const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
+        const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
+        if (verdict === "block") {
           return import_server.NextResponse.json(
-            { error: "blocked", reason: decision.reason },
+            { error: "blocked", reason },
             { status: 403 }
           );
         }
