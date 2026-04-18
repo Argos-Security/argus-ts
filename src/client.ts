@@ -243,8 +243,8 @@ export class JidarClient {
     }
 
     const response = await this.request<Event>('POST', '/api/v1/ingest', data);
-    // Normalize ID field (API returns event_id, we use ID)
-    (response as Record<string, unknown>).ID = response.event_id || response.id || response.ID || 'unknown';
+    // @ts-ignore - Normalize ID field (API returns event_id, we prefer ID)
+    response.id = response.event_id || response.id || response.ID || 'unknown';
     return response;
   }
 

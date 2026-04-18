@@ -6,6 +6,47 @@
   "module": "dist/index.mjs",
   "types": "dist/index.d.ts",
   "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client-only.d.ts",
+      "import": "./dist/client-only.mjs",
+      "require": "./dist/client-only.js"
+    },
+    "./middleware": {
+      "types": "./dist/middleware/index.d.ts",
+      "import": "./dist/middleware/index.mjs",
+      "require": "./dist/middleware/index.js"
+    },
+    "./middleware/express": {
+      "types": "./dist/middleware/express.d.ts",
+      "import": "./dist/middleware/express.mjs",
+      "require": "./dist/middleware/express.js"
+    },
+    "./middleware/fastify": {
+      "types": "./dist/middleware/fastify.d.ts",
+      "import": "./dist/middleware/fastify.mjs",
+      "require": "./dist/middleware/fastify.js"
+    },
+    "./middleware/koa": {
+      "types": "./dist/middleware/koa.d.ts",
+      "import": "./dist/middleware/koa.mjs",
+      "require": "./dist/middleware/koa.js"
+    },
+    "./middleware/next": {
+      "types": "./dist/middleware/next.d.ts",
+      "import": "./dist/middleware/next.mjs",
+      "require": "./dist/middleware/next.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
@@ -27,12 +68,17 @@
       "email": "team@jidar.io"
     }
   ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jidar-io/jidar-sdk"
+  },
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/koa": "^3.0.1",
     "@types/node": "^20.19.37",
     "eslint": "^8.0.0",
     "fastify": "^5.8.2",
+    "next": "^13.0.0",
     "tsup": "^8.0.0",
     "tsx": "^4.21.0",
     "typescript": "^5.0.0",

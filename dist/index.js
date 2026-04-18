@@ -216,6 +216,7 @@ var JidarClient = class {
       data.metadata = metadata;
     }
     const response = await this.request("POST", "/api/v1/ingest", data);
+    response.id = response.event_id || response.id || response.ID || "unknown";
     return response;
   }
   /**
