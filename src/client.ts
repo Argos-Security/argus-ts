@@ -63,7 +63,12 @@ export class JidarClient {
       circuitBreakerThreshold: options.circuitBreakerThreshold ?? DEFAULT_CIRCUIT_BREAKER_THRESHOLD,
       circuitBreakerTimeout: options.circuitBreakerTimeout ?? DEFAULT_CIRCUIT_BREAKER_TIMEOUT,
       queueSize: options.queueSize ?? DEFAULT_QUEUE_SIZE,
+      trustedProxies: options.trustedProxies ?? [],
     };
+  }
+
+  public getConfig(): Required<JidarConfig> {
+    return this.config;
   }
 
   private getHeaders(): Record<string, string> {

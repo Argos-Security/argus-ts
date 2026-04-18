@@ -25,6 +25,8 @@ export interface JidarOptions {
   circuitBreakerTimeout?: number;
   /** Event queue size (default: 1000) */
   queueSize?: number;
+  /** Trusted proxies CIDR ranges for IP extraction */
+  trustedProxies?: string[];
 }
 
 export interface JidarConfig extends Required<JidarOptions> { }

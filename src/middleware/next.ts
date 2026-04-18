@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { JidarClient } from '../client';
 import { Decision } from '../types';
+import { extractClientIp } from '../utils/ip';
 
 export interface NextMiddlewareOptions {
   client: JidarClient;
@@ -46,7 +47,7 @@ export function createNextMiddleware(options: NextMiddlewareOptions) {
     }
 
     // Check if IP is blocked (fail-fast)
-    const clientIp = getClientIp(request);
+    const clientIp = getClientIp(request, client.getConfig().trustedProxies);
     if (clientIp && clientIp !== 'unknown') {
       try {
         const result = await client.isBlocked(clientIp);
@@ -105,14 +106,14 @@ export function createNextMiddleware(options: NextMiddlewareOptions) {
   };
 }
 
-function getClientIp(request: NextRequest): string {
-  const forwarded = request.headers.get('x-forwarded-for');
-  if (forwarded) return forwarded.split(',')[0].trim();
-  
-  const realIp = request.headers.get('x-real-ip');
-  if (realIp) return realIp;
-  
-  return 'unknown';
+function getClientIp(request: NextRequest, trustedProxies?: string[]): string {
+  const directIp = request.ip || 'unknown';
+  return extractClientIp(
+    directIp,
+    request.headers.get('x-forwarded-for') || undefined,
+    request.headers.get('x-real-ip') || undefined,
+    trustedProxies
+  );
 }
 
 function getUserId(request: NextRequest): string | undefined {

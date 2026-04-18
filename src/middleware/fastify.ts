@@ -5,6 +5,7 @@
 import { FastifyRequest, FastifyReply, FastifyPluginCallback } from 'fastify';
 import { JidarClient } from '../client';
 import { Decision } from '../types';
+import { extractClientIp } from '../utils/ip';
 
 export interface FastifyMiddlewareOptions {
   client: JidarClient;
@@ -34,7 +35,7 @@ export const jidarFastify: FastifyPluginCallback<FastifyMiddlewareOptions> = asy
     }
 
     // Check if IP is blocked (fail-fast)
-    const clientIp = getClientIp(request);
+    const clientIp = getClientIp(request, client.getConfig().trustedProxies);
     if (clientIp && clientIp !== 'unknown') {
       try {
         const result = await client.isBlocked(clientIp);
@@ -95,10 +96,14 @@ export const jidarFastify: FastifyPluginCallback<FastifyMiddlewareOptions> = asy
   });
 };
 
-function getClientIp(request: FastifyRequest): string {
-  const forwarded = request.headers['x-forwarded-for'];
-  if (forwarded) return (forwarded as string).split(',')[0].trim();
-  return request.ip || 'unknown';
+function getClientIp(request: FastifyRequest, trustedProxies?: string[]): string {
+  const directIp = request.ip || 'unknown';
+  return extractClientIp(
+    directIp,
+    request.headers['x-forwarded-for'],
+    request.headers['x-real-ip'] as string | string[] | undefined,
+    trustedProxies
+  );
 }
 
 function getUserId(request: FastifyRequest, header: string): string | undefined {
