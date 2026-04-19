@@ -1,13 +1,13 @@
 /**
- * Jidar SDK - Fastify Middleware
+ * Argus SDK - Fastify Middleware
  */
 
 import { FastifyRequest, FastifyReply, FastifyPluginCallback } from 'fastify';
-import { JidarClient } from '../client';
+import { ArgusClient } from '../client';
 import { Decision } from '../types';
 
 export interface FastifyMiddlewareOptions {
-  client: JidarClient;
+  client: ArgusClient;
   mode?: 'sync' | 'async';
   includeHeaders?: boolean;
   excludePaths?: string[];
@@ -16,7 +16,7 @@ export interface FastifyMiddlewareOptions {
 
 const DEFAULT_EXCLUDE_PATHS = ['/health', '/metrics', '/_health'];
 
-export const jidarFastify: FastifyPluginCallback<FastifyMiddlewareOptions> = async (
+export const argusFastify: FastifyPluginCallback<FastifyMiddlewareOptions> = async (
   fastify,
   options
 ) => {
@@ -39,15 +39,15 @@ export const jidarFastify: FastifyPluginCallback<FastifyMiddlewareOptions> = asy
       try {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
-          reply.header('X-Jidar-Verdict', 'block');
-          reply.header('X-Jidar-Reason', 'ip_blocked:' + result.reason);
+          reply.header('X-Argus-Verdict', 'block');
+          reply.header('X-Argus-Reason', 'ip_blocked:' + result.reason);
           return reply.status(403).send({
             error: 'blocked',
-            reason: 'IP blocked by Jidar: ' + result.reason,
+            reason: 'IP blocked by Argus: ' + result.reason,
           });
         }
       } catch (error) {
-        console.error('[Jidar] Error checking blocklist:', error);
+        console.error('[Argus] Error checking blocklist:', error);
       }
     }
 
@@ -75,7 +75,7 @@ export const jidarFastify: FastifyPluginCallback<FastifyMiddlewareOptions> = asy
           : 'ingest_response';
         
         const decision: Decision = { verdict, reason };
-        (request as Request & { jidarDecision?: Decision }).jidarDecision = decision;
+        (request as Request & { argusDecision?: Decision }).argusDecision = decision;
 
         if (verdict === 'block') {
           return reply.status(403).send({ error: 'blocked', reason: reason });
@@ -84,14 +84,14 @@ export const jidarFastify: FastifyPluginCallback<FastifyMiddlewareOptions> = asy
         client.queueEvent(payload, { source: 'middleware-fastify-async' });
       }
     } catch (error) {
-      console.error('[Jidar] Error processing request:', error);
+      console.error('[Argus] Error processing request:', error);
     }
   });
 
   fastify.addHook('onSend', async (request: FastifyRequest, reply: FastifyReply) => {
-    const decision = (request as Request & { jidarDecision?: Decision }).jidarDecision;
-    reply.header('X-Jidar-Verdict', decision?.verdict || 'allow');
-    reply.header('X-Jidar-Reason', decision?.reason || (mode === 'async' ? 'async_pending' : 'sync_complete'));
+    const decision = (request as Request & { argusDecision?: Decision }).argusDecision;
+    reply.header('X-Argus-Verdict', decision?.verdict || 'allow');
+    reply.header('X-Argus-Reason', decision?.reason || (mode === 'async' ? 'async_pending' : 'sync_complete'));
   });
 };
 
@@ -108,5 +108,5 @@ function getUserId(request: FastifyRequest, header: string): string | undefined 
 }
 
 interface Request {
-  jidarDecision?: Decision;
+  argusDecision?: Decision;
 }

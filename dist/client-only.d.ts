@@ -1,1 +1,1 @@
-export { c as JidarClient, R as RequestOptions, k as createClient } from './client-BF-sUbZt.js';
+export { c as ArgusClient, R as RequestOptions, k as createClient } from './client-BZZBeYnD.js';

@@ -1,10 +1,10 @@
 /**
- * Jidar Security SDK - Types
+ * Argus Security SDK - Types
  */
-interface JidarOptions {
-    /** Your Jidar API key */
+interface ArgusOptions {
+    /** Your Argus API key */
     apiKey: string;
-    /** Base URL of the Jidar API (default: http://localhost:7656) */
+    /** Base URL of the Argus API (default: http://localhost:7656) */
     baseURL?: string;
     /** Request timeout in ms (default: 30000) */
     timeout?: number;
@@ -24,30 +24,33 @@ interface JidarOptions {
     circuitBreakerTimeout?: number;
     /** Event queue size (default: 1000) */
     queueSize?: number;
+    /** Automatically block IP when ingest returns BLOCK verdict (default: false) */
+    autoBlockOnBlock?: boolean;
+    /** TTL in ms for auto-blocked IPs (default: 3600000 = 1 hour) */
+    autoBlockTTL?: number;
 }
-/** Event response from Jidar API */
+/** Event response from Argus API */
 interface Event {
-    ID: string;
     id?: string;
     event_id?: string;
-    SessionID?: string;
-    EnvironmentID?: string;
-    Time?: string;
-    Payload?: Record<string, unknown>;
-    Session?: Session;
-    Environment?: Record<string, unknown>;
-    Decision?: Decision;
-    Investigations?: Investigation[];
+    session_id?: string;
+    environment_id?: string;
+    time?: string;
+    payload?: Record<string, unknown>;
+    session?: Session;
+    environment?: Record<string, unknown>;
+    decision?: Decision;
+    investigations?: Investigation[];
     verdict?: string;
     signal?: string;
     anomaly_score?: number;
 }
-/** Decision/verdict from Jidar API */
+/** Decision/verdict from Argus API */
 interface Decision {
     verdict: 'Allow' | 'Block' | 'Pending' | 'allow' | 'block' | 'pending';
     reason?: string;
 }
-/** Investigation from Jidar API */
+/** Investigation from Argus API */
 interface Investigation {
     id: string;
     event_id: string;
@@ -55,7 +58,7 @@ interface Investigation {
     created_at: string;
     findings?: Record<string, unknown>;
 }
-/** Session from Jidar API */
+/** Session from Argus API */
 interface Session {
     id: string;
     identity_id: string;
@@ -74,32 +77,30 @@ interface BlockStatus {
     blocked: boolean;
     block_reason: string;
 }
-/** Custom error classes */
-declare class JidarError extends Error {
+declare class ArgusError extends Error {
     constructor(message: string);
 }
-declare class JidarAPIError extends JidarError {
+declare class ArgusAPIError extends ArgusError {
     statusCode: number;
     response: string;
     constructor(message: string, statusCode: number, response: string);
 }
-declare class JidarAuthenticationError extends JidarAPIError {
+declare class ArgusAuthenticationError extends ArgusAPIError {
     constructor(message: string, statusCode: number, response: string);
 }
-declare class JidarRateLimitError extends JidarAPIError {
+declare class ArgusRateLimitError extends ArgusAPIError {
     retryAfter: number;
     constructor(message: string, statusCode: number, response: string, retryAfter: number);
 }
-declare class JidarTimeoutError extends JidarError {
+declare class ArgusTimeoutError extends ArgusError {
     constructor(message: string);
 }
-declare class JidarCircuitOpenError extends JidarError {
+declare class ArgusCircuitOpenError extends ArgusError {
     constructor(message: string);
 }
-declare class JidarValidationError extends JidarError {
+declare class ArgusValidationError extends ArgusError {
     constructor(message: string);
 }
-/** Decision verdict helpers */
 declare function isAllowed(decision: Decision): boolean;
 declare function isBlocked(decision: Decision): boolean;
 declare function isPending(decision: Decision): boolean;
@@ -119,13 +120,23 @@ interface ProxyResponse {
     status: number;
     headers: Record<string, string>;
     body: unknown;
-    jidar: ProxySecurityResult;
+    argus: ProxySecurityResult;
+}
+/** Blocklist entry from API */
+interface BlocklistEntry {
+    id: string;
+    type: 'ip' | 'user';
+    value: string;
+    reason: string;
+    blocked_at: string;
+    expires_at: string | null;
+    environment_id: string;
 }
 
 /**
- * Jidar Security SDK - Core Client
+ * Argus Security SDK - Core Client
  *
- * Production-ready TypeScript client for Jidar security API.
+ * Production-ready TypeScript client for Argus security API.
  * Features:
  * - Retry with exponential backoff and jitter
  * - Circuit breaker pattern
@@ -137,14 +148,14 @@ interface RequestOptions {
     timeout?: number;
     signal?: AbortSignal;
 }
-declare class JidarClient {
+declare class ArgusClient {
     private readonly config;
     private failureCount;
     private lastFailureTime;
     private circuitOpen;
     private eventQueue;
     private queueLock;
-    constructor(options: JidarOptions);
+    constructor(options: ArgusOptions);
     private getHeaders;
     private isCircuitOpen;
     private recordFailure;
@@ -153,7 +164,7 @@ declare class JidarClient {
     private request;
     private sleep;
     /**
-     * Ingest a single event to the Jidar API.
+     * Ingest a single event to the Argus API.
      */
     ingest(payload: Record<string, unknown>, metadata?: Record<string, string>): Promise<Event>;
     /**
@@ -174,18 +185,18 @@ declare class JidarClient {
      */
     flushQueue(): Promise<Event[]>;
     /**
-     * Check the health of the Jidar API.
+     * Check the health of the Argus API.
      */
     healthCheck(): Promise<Record<string, unknown>>;
     /**
-     * Check if an IP is blocked in Jidar.
+     * Check if an IP is blocked in Argus.
      */
     isBlocked(ip: string): Promise<{
         blocked: boolean;
         reason: string;
     }>;
     /**
-     * Check if a user_id is blocked in Jidar.
+     * Check if a user_id is blocked in Argus.
      */
     isUserBlocked(userId: string): Promise<{
         blocked: boolean;
@@ -196,7 +207,23 @@ declare class JidarClient {
      */
     checkAccess(ip?: string, userId?: string): Promise<BlockStatus>;
     /**
-     * Proxy a request to a third-party API through Jidar.
+     * Get all blocklist entries.
+     */
+    getBlocklist(): Promise<BlocklistEntry[]>;
+    /**
+     * Block an IP address.
+     */
+    blockIP(ip: string, environmentId: string, reason?: string): Promise<BlocklistEntry>;
+    /**
+     * Block a user.
+     */
+    blockUser(userId: string, environmentId: string, reason?: string): Promise<BlocklistEntry>;
+    /**
+     * Remove an entry from the blocklist.
+     */
+    unblock(entryId: string): Promise<void>;
+    /**
+     * Proxy a request to a third-party API through Argus.
      * Applies security checks (IP/user blocklist) before forwarding.
      */
     proxy(options: ProxyOptions): Promise<ProxyResponse>;
@@ -206,8 +233,8 @@ declare class JidarClient {
     close(): void;
 }
 /**
- * Create a JidarClient with sensible defaults.
+ * Create an ArgusClient with sensible defaults.
  */
-declare function createClient(options: JidarOptions): JidarClient;
+declare function createClient(options: ArgusOptions): ArgusClient;
 
-export { type Decision as D, type Event as E, type Investigation as I, JidarAPIError as J, type ProxyOptions as P, type RequestOptions as R, type Session as S, JidarAuthenticationError as a, JidarCircuitOpenError as b, JidarClient as c, JidarError as d, type JidarOptions as e, JidarRateLimitError as f, JidarTimeoutError as g, JidarValidationError as h, type ProxyResponse as i, type ProxySecurityResult as j, createClient as k, isAllowed as l, isBlocked as m, isPending as n };
+export { ArgusAPIError as A, type Decision as D, type Event as E, type Investigation as I, type ProxyOptions as P, type RequestOptions as R, type Session as S, ArgusAuthenticationError as a, ArgusCircuitOpenError as b, ArgusClient as c, ArgusError as d, type ArgusOptions as e, ArgusRateLimitError as f, ArgusTimeoutError as g, ArgusValidationError as h, type ProxyResponse as i, type ProxySecurityResult as j, createClient as k, isAllowed as l, isBlocked as m, isPending as n };

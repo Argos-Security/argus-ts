@@ -1,16 +1,16 @@
 /**
- * Jidar SDK - Next.js Middleware
+ * Argus SDK - Next.js Middleware
  * 
  * Note: Next.js middleware runs on Edge Runtime with limitations.
  * Use this for request-level security checks.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { JidarClient } from '../client';
+import { ArgusClient } from '../client';
 import { Decision } from '../types';
 
 export interface NextMiddlewareOptions {
-  client: JidarClient;
+  client: ArgusClient;
   mode?: 'sync' | 'async';
   excludePaths?: string[];
 }
@@ -22,8 +22,8 @@ const DEFAULT_EXCLUDE_PATHS = ['/_next', '/static', '/api/_health', '/favicon.ic
  * 
  * @example
  * // middleware.ts
- * import { createNextMiddleware } from 'jidar-sdk';
- * import { createClient } from 'jidar-sdk';
+ * import { createNextMiddleware } from 'argus-sdk';
+ * import { createClient } from 'argus-sdk';
  * 
  * const client = createClient({ apiKey: process.env.JIDAR_API_KEY! });
  * 
@@ -52,15 +52,15 @@ export function createNextMiddleware(options: NextMiddlewareOptions) {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
           const response = NextResponse.json(
-            { error: 'blocked', reason: 'IP blocked by Jidar: ' + result.reason },
+            { error: 'blocked', reason: 'IP blocked by Argus: ' + result.reason },
             { status: 403 }
           );
-          response.headers.set('X-Jidar-Verdict', 'block');
-          response.headers.set('X-Jidar-Reason', 'ip_blocked:' + result.reason);
+          response.headers.set('X-Argus-Verdict', 'block');
+          response.headers.set('X-Argus-Reason', 'ip_blocked:' + result.reason);
           return response;
         }
       } catch (error) {
-        console.error('[Jidar] Error checking blocklist:', error);
+        console.error('[Argus] Error checking blocklist:', error);
       }
     }
 
@@ -94,12 +94,12 @@ export function createNextMiddleware(options: NextMiddlewareOptions) {
         client.queueEvent(payload, { source: 'middleware-next-async' });
       }
     } catch (error) {
-      console.error('[Jidar] Error processing request:', error);
+      console.error('[Argus] Error processing request:', error);
     }
 
     const response = NextResponse.next();
-    response.headers.set('X-Jidar-Verdict', 'allow');
-    response.headers.set('X-Jidar-Reason', mode === 'async' ? 'async_pending' : 'sync_complete');
+    response.headers.set('X-Argus-Verdict', 'allow');
+    response.headers.set('X-Argus-Reason', mode === 'async' ? 'async_pending' : 'sync_complete');
     
     return response;
   };

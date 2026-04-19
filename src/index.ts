@@ -1,7 +1,7 @@
 /**
- * Jidar Security SDK
+ * Argus Security SDK
  * 
- * A production-grade TypeScript/JavaScript SDK for Jidar security services.
+ * A production-grade TypeScript/JavaScript SDK for Argus security services.
  * 
  * Features:
  * - Production Ready: Circuit breaker, retry with exponential backoff
@@ -10,11 +10,11 @@
  * - Full TypeScript support
  * 
  * @example
- * import { createClient } from 'jidar-sdk';
+ * import { createClient } from 'argus-sdk';
  * 
  * const client = createClient({
- *   apiKey: 'jidar_env_...',
- *   baseURL: 'https://api.jidar.io'
+ *   apiKey: 'argus_env_...',
+ *   baseURL: 'https://api.argus.io'
  * });
  * 
  * // Ingest event
@@ -25,26 +25,26 @@
  * });
  * 
  * // Get decision
- * const decision = await client.getDecision(event.ID);
+ * const decision = await client.getDecision(event.id);
  * if (decision.verdict === 'block') {
  *   console.log('Blocked:', decision.reason);
  * }
  */
 
-export { JidarClient, createClient } from './client';
+export { ArgusClient, createClient } from './client';
 export {
-  JidarOptions,
+  ArgusOptions,
   Event,
   Decision,
   Investigation,
   Session,
-  JidarError,
-  JidarAPIError,
-  JidarAuthenticationError,
-  JidarRateLimitError,
-  JidarTimeoutError,
-  JidarCircuitOpenError,
-  JidarValidationError,
+  ArgusError,
+  ArgusAPIError,
+  ArgusAuthenticationError,
+  ArgusRateLimitError,
+  ArgusTimeoutError,
+  ArgusCircuitOpenError,
+  ArgusValidationError,
   isAllowed,
   isBlocked,
   isPending,

@@ -1,17 +1,17 @@
 import { FastifyPluginCallback } from 'fastify';
-import { c as JidarClient } from '../client-BF-sUbZt.cjs';
+import { c as ArgusClient } from '../client-BZZBeYnD.cjs';
 
 /**
- * Jidar SDK - Fastify Middleware
+ * Argus SDK - Fastify Middleware
  */
 
 interface FastifyMiddlewareOptions {
-    client: JidarClient;
+    client: ArgusClient;
     mode?: 'sync' | 'async';
     includeHeaders?: boolean;
     excludePaths?: string[];
     identityHeader?: string;
 }
-declare const jidarFastify: FastifyPluginCallback<FastifyMiddlewareOptions>;
+declare const argusFastify: FastifyPluginCallback<FastifyMiddlewareOptions>;
 
-export { type FastifyMiddlewareOptions, jidarFastify };
+export { type FastifyMiddlewareOptions, argusFastify };

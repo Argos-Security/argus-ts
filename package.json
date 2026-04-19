@@ -1,7 +1,7 @@
 {
-  "name": "jidar-sdk",
+  "name": "argus-sdk",
   "version": "1.0.0",
-  "description": "Jidar Security SDK for TypeScript/JavaScript",
+  "description": "Argus Security SDK for TypeScript/JavaScript",
   "main": "dist/index.js",
   "module": "dist/index.mjs",
   "types": "dist/index.d.ts",
@@ -64,13 +64,13 @@
   "license": "MIT",
   "authors": [
     {
-      "name": "Jidar Team",
+      "name": "Argus Team",
       "email": "team@jidar.io"
     }
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/jidar-io/jidar-sdk"
+    "url": "https://github.com/argus-io/argus-sdk"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",

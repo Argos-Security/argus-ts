@@ -1,12 +1,12 @@
 import { Context, Next } from 'koa';
-import { c as JidarClient } from '../client-BF-sUbZt.cjs';
+import { c as ArgusClient } from '../client-BZZBeYnD.cjs';
 
 /**
- * Jidar SDK - Koa Middleware
+ * Argus SDK - Koa Middleware
  */
 
 interface KoaMiddlewareOptions {
-    client: JidarClient;
+    client: ArgusClient;
     mode?: 'sync' | 'async';
     includeHeaders?: boolean;
     excludePaths?: string[];

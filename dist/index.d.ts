@@ -1,6 +1,6 @@
-export { D as Decision, E as Event, I as Investigation, J as JidarAPIError, a as JidarAuthenticationError, b as JidarCircuitOpenError, c as JidarClient, d as JidarError, e as JidarOptions, f as JidarRateLimitError, g as JidarTimeoutError, h as JidarValidationError, P as ProxyOptions, i as ProxyResponse, j as ProxySecurityResult, S as Session, k as createClient, l as isAllowed, m as isBlocked, n as isPending } from './client-BF-sUbZt.js';
+export { A as ArgusAPIError, a as ArgusAuthenticationError, b as ArgusCircuitOpenError, c as ArgusClient, d as ArgusError, e as ArgusOptions, f as ArgusRateLimitError, g as ArgusTimeoutError, h as ArgusValidationError, D as Decision, E as Event, I as Investigation, P as ProxyOptions, i as ProxyResponse, j as ProxySecurityResult, S as Session, k as createClient, l as isAllowed, m as isBlocked, n as isPending } from './client-BZZBeYnD.js';
 export { ExpressMiddlewareOptions, createExpressMiddleware } from './middleware/express.js';
-export { FastifyMiddlewareOptions, jidarFastify } from './middleware/fastify.js';
+export { FastifyMiddlewareOptions, argusFastify } from './middleware/fastify.js';
 export { KoaMiddlewareOptions, createKoaMiddleware } from './middleware/koa.js';
 export { NextMiddlewareOptions, createNextMiddleware } from './middleware/next.js';
 import 'express';
@@ -9,9 +9,9 @@ import 'koa';
 import 'next/server';
 
 /**
- * Jidar Security SDK
+ * Argus Security SDK
  *
- * A production-grade TypeScript/JavaScript SDK for Jidar security services.
+ * A production-grade TypeScript/JavaScript SDK for Argus security services.
  *
  * Features:
  * - Production Ready: Circuit breaker, retry with exponential backoff
@@ -20,11 +20,11 @@ import 'next/server';
  * - Full TypeScript support
  *
  * @example
- * import { createClient } from 'jidar-sdk';
+ * import { createClient } from 'argus-sdk';
  *
  * const client = createClient({
- *   apiKey: 'jidar_env_...',
- *   baseURL: 'https://api.jidar.io'
+ *   apiKey: 'argus_env_...',
+ *   baseURL: 'https://api.argus.io'
  * });
  *
  * // Ingest event
@@ -35,7 +35,7 @@ import 'next/server';
  * });
  *
  * // Get decision
- * const decision = await client.getDecision(event.ID);
+ * const decision = await client.getDecision(event.id);
  * if (decision.verdict === 'block') {
  *   console.log('Blocked:', decision.reason);
  * }

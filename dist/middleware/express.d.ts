@@ -1,8 +1,8 @@
 import { RequestHandler } from 'express';
-import { c as JidarClient } from '../client-BF-sUbZt.js';
+import { c as ArgusClient } from '../client-BZZBeYnD.js';
 
 /**
- * Jidar SDK - Express Middleware
+ * Argus SDK - Express Middleware
  */
 
 interface ExpressMiddlewareOptions {
@@ -12,6 +12,6 @@ interface ExpressMiddlewareOptions {
     excludePaths?: string[];
     identityHeader?: string;
 }
-declare function createExpressMiddleware(client: JidarClient, options?: ExpressMiddlewareOptions): RequestHandler;
+declare function createExpressMiddleware(client: ArgusClient, options?: ExpressMiddlewareOptions): RequestHandler;
 
 export { type ExpressMiddlewareOptions, createExpressMiddleware };

@@ -1,15 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { c as JidarClient } from '../client-BF-sUbZt.js';
+import { c as ArgusClient } from '../client-BZZBeYnD.js';
 
 /**
- * Jidar SDK - Next.js Middleware
+ * Argus SDK - Next.js Middleware
  *
  * Note: Next.js middleware runs on Edge Runtime with limitations.
  * Use this for request-level security checks.
  */
 
 interface NextMiddlewareOptions {
-    client: JidarClient;
+    client: ArgusClient;
     mode?: 'sync' | 'async';
     excludePaths?: string[];
 }
@@ -18,8 +18,8 @@ interface NextMiddlewareOptions {
  *
  * @example
  * // middleware.ts
- * import { createNextMiddleware } from 'jidar-sdk';
- * import { createClient } from 'jidar-sdk';
+ * import { createNextMiddleware } from 'argus-sdk';
+ * import { createClient } from 'argus-sdk';
  *
  * const client = createClient({ apiKey: process.env.JIDAR_API_KEY! });
  *

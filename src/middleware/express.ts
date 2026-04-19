@@ -1,9 +1,9 @@
 /**
- * Jidar SDK - Express Middleware
+ * Argus SDK - Express Middleware
  */
 
 import { Request, Response, NextFunction, RequestHandler } from 'express';
-import { JidarClient } from '../client';
+import { ArgusClient } from '../client';
 import { Decision } from '../types';
 
 export interface ExpressMiddlewareOptions {
@@ -17,7 +17,7 @@ export interface ExpressMiddlewareOptions {
 const DEFAULT_EXCLUDE_PATHS = ['/health', '/metrics', '/_health'];
 
 export function createExpressMiddleware(
-  client: JidarClient,
+  client: ArgusClient,
   options: ExpressMiddlewareOptions = {}
 ): RequestHandler {
   const {
@@ -40,15 +40,15 @@ export function createExpressMiddleware(
       try {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
-          res.setHeader('X-Jidar-Verdict', 'block');
-          res.setHeader('X-Jidar-Reason', 'ip_blocked:' + result.reason);
+          res.setHeader('X-Argus-Verdict', 'block');
+          res.setHeader('X-Argus-Reason', 'ip_blocked:' + result.reason);
           return res.status(403).json({
             error: 'blocked',
-            reason: 'IP blocked by Jidar: ' + result.reason,
+            reason: 'IP blocked by Argus: ' + result.reason,
           });
         }
       } catch (error) {
-        console.error('[Jidar] Error checking blocklist:', error);
+        console.error('[Argus] Error checking blocklist:', error);
       }
     }
 
@@ -83,7 +83,7 @@ export function createExpressMiddleware(
 
         // Add decision to request
         const decision: Decision = { verdict, reason };
-        (req as Request & { jidarDecision?: Decision }).jidarDecision = decision;
+        (req as Request & { argusDecision?: Decision }).argusDecision = decision;
 
         if (verdict === 'block') {
           return res.status(403).json({
@@ -96,17 +96,17 @@ export function createExpressMiddleware(
         client.queueEvent(payload, { source: 'middleware-express-async' });
       }
     } catch (error) {
-      console.error('[Jidar] Error processing request:', error);
+      console.error('[Argus] Error processing request:', error);
     }
 
     // Add response headers
     const originalJson = res.json.bind(res);
     res.json = (body: unknown) => {
-      res.setHeader('X-Jidar-Verdict', mode === 'sync' ? 
-        ((req as Request & { jidarDecision?: Decision }).jidarDecision?.verdict || 'allow') : 
+      res.setHeader('X-Argus-Verdict', mode === 'sync' ? 
+        ((req as Request & { argusDecision?: Decision }).argusDecision?.verdict || 'allow') : 
         'allow');
-      res.setHeader('X-Jidar-Reason', mode === 'sync' ? 
-        ((req as Request & { jidarDecision?: Decision }).jidarDecision?.reason || 'sync_complete') : 
+      res.setHeader('X-Argus-Reason', mode === 'sync' ? 
+        ((req as Request & { argusDecision?: Decision }).argusDecision?.reason || 'sync_complete') : 
         'async_pending');
       return originalJson(body);
     };

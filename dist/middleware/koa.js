@@ -17,14 +17,14 @@ function createKoaMiddleware(options) {
       try {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
-          ctx.set("X-Jidar-Verdict", "block");
-          ctx.set("X-Jidar-Reason", "ip_blocked:" + result.reason);
+          ctx.set("X-Argus-Verdict", "block");
+          ctx.set("X-Argus-Reason", "ip_blocked:" + result.reason);
           ctx.status = 403;
-          ctx.body = { error: "blocked", reason: "IP blocked by Jidar: " + result.reason };
+          ctx.body = { error: "blocked", reason: "IP blocked by Argus: " + result.reason };
           return;
         }
       } catch (error) {
-        console.error("[Jidar] Error checking blocklist:", error);
+        console.error("[Argus] Error checking blocklist:", error);
       }
     }
     const payload = {
@@ -44,7 +44,7 @@ function createKoaMiddleware(options) {
         const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
         const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
         const decision2 = { verdict, reason };
-        ctx.jidarDecision = decision2;
+        ctx.argusDecision = decision2;
         if (verdict === "block") {
           ctx.status = 403;
           ctx.body = { error: "blocked", reason };
@@ -54,12 +54,12 @@ function createKoaMiddleware(options) {
         client.queueEvent(payload, { source: "middleware-koa-async" });
       }
     } catch (error) {
-      console.error("[Jidar] Error processing request:", error);
+      console.error("[Argus] Error processing request:", error);
     }
     await next();
-    const decision = ctx.jidarDecision;
-    ctx.set("X-Jidar-Verdict", decision?.verdict || "allow");
-    ctx.set("X-Jidar-Reason", decision?.reason || (mode === "async" ? "async_pending" : "sync_complete"));
+    const decision = ctx.argusDecision;
+    ctx.set("X-Argus-Verdict", decision?.verdict || "allow");
+    ctx.set("X-Argus-Reason", decision?.reason || (mode === "async" ? "async_pending" : "sync_complete"));
   };
 }
 function getClientIp(ctx) {

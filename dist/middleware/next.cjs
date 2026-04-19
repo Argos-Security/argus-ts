@@ -41,15 +41,15 @@ function createNextMiddleware(options) {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
           const response2 = import_server.NextResponse.json(
-            { error: "blocked", reason: "IP blocked by Jidar: " + result.reason },
+            { error: "blocked", reason: "IP blocked by Argus: " + result.reason },
             { status: 403 }
           );
-          response2.headers.set("X-Jidar-Verdict", "block");
-          response2.headers.set("X-Jidar-Reason", "ip_blocked:" + result.reason);
+          response2.headers.set("X-Argus-Verdict", "block");
+          response2.headers.set("X-Argus-Reason", "ip_blocked:" + result.reason);
           return response2;
         }
       } catch (error) {
-        console.error("[Jidar] Error checking blocklist:", error);
+        console.error("[Argus] Error checking blocklist:", error);
       }
     }
     const payload = {
@@ -76,11 +76,11 @@ function createNextMiddleware(options) {
         client.queueEvent(payload, { source: "middleware-next-async" });
       }
     } catch (error) {
-      console.error("[Jidar] Error processing request:", error);
+      console.error("[Argus] Error processing request:", error);
     }
     const response = import_server.NextResponse.next();
-    response.headers.set("X-Jidar-Verdict", "allow");
-    response.headers.set("X-Jidar-Reason", mode === "async" ? "async_pending" : "sync_complete");
+    response.headers.set("X-Argus-Verdict", "allow");
+    response.headers.set("X-Argus-Reason", mode === "async" ? "async_pending" : "sync_complete");
     return response;
   };
 }

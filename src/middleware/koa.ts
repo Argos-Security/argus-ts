@@ -1,13 +1,13 @@
 /**
- * Jidar SDK - Koa Middleware
+ * Argus SDK - Koa Middleware
  */
 
 import { Context, Next } from 'koa';
-import { JidarClient } from '../client';
+import { ArgusClient } from '../client';
 import { Decision } from '../types';
 
 export interface KoaMiddlewareOptions {
-  client: JidarClient;
+  client: ArgusClient;
   mode?: 'sync' | 'async';
   includeHeaders?: boolean;
   excludePaths?: string[];
@@ -37,14 +37,14 @@ export function createKoaMiddleware(options: KoaMiddlewareOptions) {
       try {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
-          ctx.set('X-Jidar-Verdict', 'block');
-          ctx.set('X-Jidar-Reason', 'ip_blocked:' + result.reason);
+          ctx.set('X-Argus-Verdict', 'block');
+          ctx.set('X-Argus-Reason', 'ip_blocked:' + result.reason);
           ctx.status = 403;
-          ctx.body = { error: 'blocked', reason: 'IP blocked by Jidar: ' + result.reason };
+          ctx.body = { error: 'blocked', reason: 'IP blocked by Argus: ' + result.reason };
           return;
         }
       } catch (error) {
-        console.error('[Jidar] Error checking blocklist:', error);
+        console.error('[Argus] Error checking blocklist:', error);
       }
     }
 
@@ -72,7 +72,7 @@ export function createKoaMiddleware(options: KoaMiddlewareOptions) {
           : 'ingest_response';
         
         const decision: Decision = { verdict, reason };
-        (ctx as Context & { jidarDecision?: Decision }).jidarDecision = decision;
+        (ctx as Context & { argusDecision?: Decision }).argusDecision = decision;
 
         if (verdict === 'block') {
           ctx.status = 403;
@@ -83,15 +83,15 @@ export function createKoaMiddleware(options: KoaMiddlewareOptions) {
         client.queueEvent(payload, { source: 'middleware-koa-async' });
       }
     } catch (error) {
-      console.error('[Jidar] Error processing request:', error);
+      console.error('[Argus] Error processing request:', error);
     }
 
     await next();
 
     // Add response headers
-    const decision = (ctx as Context & { jidarDecision?: Decision }).jidarDecision;
-    ctx.set('X-Jidar-Verdict', decision?.verdict || 'allow');
-    ctx.set('X-Jidar-Reason', decision?.reason || (mode === 'async' ? 'async_pending' : 'sync_complete'));
+    const decision = (ctx as Context & { argusDecision?: Decision }).argusDecision;
+    ctx.set('X-Argus-Verdict', decision?.verdict || 'allow');
+    ctx.set('X-Argus-Reason', decision?.reason || (mode === 'async' ? 'async_pending' : 'sync_complete'));
   };
 }
 

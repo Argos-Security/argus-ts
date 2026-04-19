@@ -20,49 +20,49 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // src/client.ts
 var client_exports = {};
 __export(client_exports, {
-  JidarClient: () => JidarClient,
+  ArgusClient: () => ArgusClient,
   createClient: () => createClient
 });
 module.exports = __toCommonJS(client_exports);
 
 // src/types.ts
-var JidarError = class extends Error {
+var ArgusError = class extends Error {
   constructor(message) {
     super(message);
-    this.name = "JidarError";
+    this.name = "ArgusError";
   }
 };
-var JidarAPIError = class extends JidarError {
+var ArgusAPIError = class extends ArgusError {
   constructor(message, statusCode, response) {
     super(message);
-    this.name = "JidarAPIError";
+    this.name = "ArgusAPIError";
     this.statusCode = statusCode;
     this.response = response;
   }
 };
-var JidarAuthenticationError = class extends JidarAPIError {
+var ArgusAuthenticationError = class extends ArgusAPIError {
   constructor(message, statusCode, response) {
     super(message, statusCode, response);
-    this.name = "JidarAuthenticationError";
+    this.name = "ArgusAuthenticationError";
   }
 };
-var JidarRateLimitError = class extends JidarAPIError {
+var ArgusRateLimitError = class extends ArgusAPIError {
   constructor(message, statusCode, response, retryAfter) {
     super(message, statusCode, response);
-    this.name = "JidarRateLimitError";
+    this.name = "ArgusRateLimitError";
     this.retryAfter = retryAfter;
   }
 };
-var JidarTimeoutError = class extends JidarError {
+var ArgusTimeoutError = class extends ArgusError {
   constructor(message) {
     super(message);
-    this.name = "JidarTimeoutError";
+    this.name = "ArgusTimeoutError";
   }
 };
-var JidarCircuitOpenError = class extends JidarError {
+var ArgusCircuitOpenError = class extends ArgusError {
   constructor(message) {
     super(message);
-    this.name = "JidarCircuitOpenError";
+    this.name = "ArgusCircuitOpenError";
   }
 };
 
@@ -75,7 +75,7 @@ var DEFAULT_RETRY_MAX_DELAY = 3e4;
 var DEFAULT_CIRCUIT_BREAKER_THRESHOLD = 5;
 var DEFAULT_CIRCUIT_BREAKER_TIMEOUT = 6e4;
 var DEFAULT_QUEUE_SIZE = 1e3;
-var JidarClient = class {
+var ArgusClient = class {
   constructor(options) {
     this.failureCount = 0;
     this.lastFailureTime = 0;
@@ -93,14 +93,16 @@ var JidarClient = class {
       retryJitter: options.retryJitter ?? true,
       circuitBreakerThreshold: options.circuitBreakerThreshold ?? DEFAULT_CIRCUIT_BREAKER_THRESHOLD,
       circuitBreakerTimeout: options.circuitBreakerTimeout ?? DEFAULT_CIRCUIT_BREAKER_TIMEOUT,
-      queueSize: options.queueSize ?? DEFAULT_QUEUE_SIZE
+      queueSize: options.queueSize ?? DEFAULT_QUEUE_SIZE,
+      autoBlockOnBlock: options.autoBlockOnBlock ?? false,
+      autoBlockTTL: options.autoBlockTTL ?? 36e5
     };
   }
   getHeaders() {
     return {
       "Content-Type": "application/json",
       "X-API-Key": this.config.apiKey,
-      "User-Agent": "Jidar-TS-SDK/1.0.0"
+      "User-Agent": "Argus-SDK/1.0.0"
     };
   }
   isCircuitOpen() {
@@ -108,7 +110,7 @@ var JidarClient = class {
     if (this.lastFailureTime) {
       const elapsed = Date.now() - this.lastFailureTime;
       if (elapsed > this.config.circuitBreakerTimeout) {
-        console.log("[Jidar] Circuit breaker: attempting reset");
+        console.log("[Argus] Circuit breaker: attempting reset");
         this.circuitOpen = false;
         this.failureCount = 0;
         return false;
@@ -121,7 +123,7 @@ var JidarClient = class {
     this.lastFailureTime = Date.now();
     if (this.failureCount >= this.config.circuitBreakerThreshold) {
       this.circuitOpen = true;
-      console.warn(`[Jidar] Circuit breaker opened after ${this.failureCount} failures`);
+      console.warn(`[Argus] Circuit breaker opened after ${this.failureCount} failures`);
     }
   }
   recordSuccess() {
@@ -143,9 +145,9 @@ var JidarClient = class {
   }
   async request(method, endpoint, body, params) {
     if (this.isCircuitOpen()) {
-      throw new JidarCircuitOpenError("Circuit breaker is open. Too many recent failures.");
+      throw new ArgusCircuitOpenError("Circuit breaker is open. Too many recent failures.");
     }
-    let lastError = new JidarError("Unknown error");
+    let lastError = new ArgusError("Unknown error");
     const url = new URL(endpoint, this.config.baseURL);
     if (params) {
       Object.entries(params).forEach(([key, value]) => {
@@ -171,26 +173,26 @@ var JidarClient = class {
         }
         const errorText = await response.text();
         if (response.status === 401) {
-          throw new JidarAuthenticationError("Invalid API key", response.status, errorText);
+          throw new ArgusAuthenticationError("Invalid API key", response.status, errorText);
         }
         if (response.status === 429) {
           const retryAfter = parseFloat(response.headers.get("Retry-After") || "60");
-          throw new JidarRateLimitError("Rate limit exceeded", response.status, errorText, retryAfter);
+          throw new ArgusRateLimitError("Rate limit exceeded", response.status, errorText, retryAfter);
         }
         if (response.status >= 500) {
-          throw new JidarAPIError(`Server error: ${response.status}`, response.status, errorText);
+          throw new ArgusAPIError(`Server error: ${response.status}`, response.status, errorText);
         }
-        throw new JidarAPIError(`API error: ${response.status}`, response.status, errorText);
+        throw new ArgusAPIError(`API error: ${response.status}`, response.status, errorText);
       } catch (error) {
-        if (error instanceof JidarError) {
+        if (error instanceof ArgusError) {
           throw error;
         }
         if (error instanceof Error) {
           if (error.name === "TimeoutError" || error.message.includes("timeout")) {
-            lastError = new JidarTimeoutError(`Request timeout: ${error.message}`);
+            lastError = new ArgusTimeoutError(`Request timeout: ${error.message}`);
             if (attempt < this.config.maxRetries) {
               const delay = this.calculateDelay(attempt + 1);
-              console.warn(`[Jidar] Request timeout, retrying in ${delay.toFixed(0)}ms`);
+              console.warn(`[Argus] Request timeout, retrying in ${delay.toFixed(0)}ms`);
               await this.sleep(delay);
             } else {
               this.recordFailure();
@@ -198,10 +200,10 @@ var JidarClient = class {
             continue;
           }
           if (error.message.includes("Failed to fetch") || error.message.includes("NetworkError")) {
-            lastError = new JidarError(`Connection error: ${error.message}`);
+            lastError = new ArgusError(`Connection error: ${error.message}`);
             if (attempt < this.config.maxRetries) {
               const delay = this.calculateDelay(attempt + 1);
-              console.warn(`[Jidar] Connection error, retrying in ${delay.toFixed(0)}ms`);
+              console.warn(`[Argus] Connection error, retrying in ${delay.toFixed(0)}ms`);
               await this.sleep(delay);
             } else {
               this.recordFailure();
@@ -209,7 +211,7 @@ var JidarClient = class {
             continue;
           }
         }
-        lastError = new JidarError(`Unexpected error: ${error instanceof Error ? error.message : String(error)}`);
+        lastError = new ArgusError(`Unexpected error: ${error instanceof Error ? error.message : String(error)}`);
         this.recordFailure();
         throw lastError;
       }
@@ -220,7 +222,7 @@ var JidarClient = class {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
   /**
-   * Ingest a single event to the Jidar API.
+   * Ingest a single event to the Argus API.
    */
   async ingest(payload, metadata) {
     const data = { payload };
@@ -229,6 +231,17 @@ var JidarClient = class {
     }
     const response = await this.request("POST", "/api/v1/ingest", data);
     response.id = response.event_id || response.id || response.ID || "unknown";
+    if (this.config.autoBlockOnBlock) {
+      const verdict = (response.verdict || response.signal || "").toUpperCase();
+      if (verdict === "BLOCK" && metadata?.client_ip && metadata?.env_id) {
+        try {
+          await this.blockIP(metadata.client_ip, metadata.env_id, "auto_blocked: ML verdict");
+          console.log(`[Argus] Auto-blocked IP ${metadata.client_ip} after BLOCK verdict`);
+        } catch (err) {
+          console.error(`[Argus] Auto-block failed for IP ${metadata.client_ip}:`, err);
+        }
+      }
+    }
     return response;
   }
   /**
@@ -255,7 +268,7 @@ var JidarClient = class {
    */
   queueEvent(payload, metadata) {
     if (this.eventQueue.length >= this.config.queueSize) {
-      console.warn("[Jidar] Event queue full, dropping oldest event");
+      console.warn("[Argus] Event queue full, dropping oldest event");
       this.eventQueue.shift();
     }
     this.eventQueue.push({ payload, metadata });
@@ -278,14 +291,14 @@ var JidarClient = class {
     }
   }
   /**
-   * Check the health of the Jidar API.
+   * Check the health of the Argus API.
    */
   async healthCheck() {
     const response = await this.request("GET", "/health");
     return response;
   }
   /**
-   * Check if an IP is blocked in Jidar.
+   * Check if an IP is blocked in Argus.
    */
   async isBlocked(ip) {
     const response = await this.request(
@@ -297,7 +310,7 @@ var JidarClient = class {
     return response;
   }
   /**
-   * Check if a user_id is blocked in Jidar.
+   * Check if a user_id is blocked in Argus.
    */
   async isUserBlocked(userId) {
     const response = await this.request(
@@ -345,7 +358,50 @@ var JidarClient = class {
     return status;
   }
   /**
-   * Proxy a request to a third-party API through Jidar.
+   * Get all blocklist entries.
+   */
+  async getBlocklist() {
+    const response = await this.request("GET", "/api/v1/admin/blocklist");
+    return response;
+  }
+  /**
+   * Block an IP address.
+   */
+  async blockIP(ip, environmentId, reason) {
+    const data = {
+      type: "ip",
+      value: ip,
+      environment_id: environmentId
+    };
+    if (reason) {
+      data.reason = reason;
+    }
+    const response = await this.request("POST", "/api/v1/admin/blocklist", data);
+    return response;
+  }
+  /**
+   * Block a user.
+   */
+  async blockUser(userId, environmentId, reason) {
+    const data = {
+      type: "user",
+      value: userId,
+      environment_id: environmentId
+    };
+    if (reason) {
+      data.reason = reason;
+    }
+    const response = await this.request("POST", "/api/v1/admin/blocklist", data);
+    return response;
+  }
+  /**
+   * Remove an entry from the blocklist.
+   */
+  async unblock(entryId) {
+    await this.request("DELETE", `/api/v1/admin/blocklist/${entryId}`);
+  }
+  /**
+   * Proxy a request to a third-party API through Argus.
    * Applies security checks (IP/user blocklist) before forwarding.
    */
   async proxy(options) {
@@ -366,11 +422,11 @@ var JidarClient = class {
   }
 };
 function createClient(options) {
-  return new JidarClient(options);
+  return new ArgusClient(options);
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
-  JidarClient,
+  ArgusClient,
   createClient
 });
 //# sourceMappingURL=client-only.cjs.map

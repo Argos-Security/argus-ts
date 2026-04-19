@@ -17,15 +17,15 @@ function createExpressMiddleware(client, options = {}) {
       try {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
-          res.setHeader("X-Jidar-Verdict", "block");
-          res.setHeader("X-Jidar-Reason", "ip_blocked:" + result.reason);
+          res.setHeader("X-Argus-Verdict", "block");
+          res.setHeader("X-Argus-Reason", "ip_blocked:" + result.reason);
           return res.status(403).json({
             error: "blocked",
-            reason: "IP blocked by Jidar: " + result.reason
+            reason: "IP blocked by Argus: " + result.reason
           });
         }
       } catch (error) {
-        console.error("[Jidar] Error checking blocklist:", error);
+        console.error("[Argus] Error checking blocklist:", error);
       }
     }
     const payload = {
@@ -48,7 +48,7 @@ function createExpressMiddleware(client, options = {}) {
         const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
         const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
         const decision = { verdict, reason };
-        req.jidarDecision = decision;
+        req.argusDecision = decision;
         if (verdict === "block") {
           return res.status(403).json({
             error: "blocked",
@@ -59,12 +59,12 @@ function createExpressMiddleware(client, options = {}) {
         client.queueEvent(payload, { source: "middleware-express-async" });
       }
     } catch (error) {
-      console.error("[Jidar] Error processing request:", error);
+      console.error("[Argus] Error processing request:", error);
     }
     const originalJson = res.json.bind(res);
     res.json = (body) => {
-      res.setHeader("X-Jidar-Verdict", mode === "sync" ? req.jidarDecision?.verdict || "allow" : "allow");
-      res.setHeader("X-Jidar-Reason", mode === "sync" ? req.jidarDecision?.reason || "sync_complete" : "async_pending");
+      res.setHeader("X-Argus-Verdict", mode === "sync" ? req.argusDecision?.verdict || "allow" : "allow");
+      res.setHeader("X-Argus-Reason", mode === "sync" ? req.argusDecision?.reason || "sync_complete" : "async_pending");
       return originalJson(body);
     };
     next();

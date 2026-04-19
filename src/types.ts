@@ -1,11 +1,11 @@
 /**
- * Jidar Security SDK - Types
+ * Argus Security SDK - Types
  */
 
-export interface JidarOptions {
-  /** Your Jidar API key */
+export interface ArgusOptions {
+  /** Your Argus API key */
   apiKey: string;
-  /** Base URL of the Jidar API (default: http://localhost:7656) */
+  /** Base URL of the Argus API (default: http://localhost:7656) */
   baseURL?: string;
   /** Request timeout in ms (default: 30000) */
   timeout?: number;
@@ -25,36 +25,38 @@ export interface JidarOptions {
   circuitBreakerTimeout?: number;
   /** Event queue size (default: 1000) */
   queueSize?: number;
+  /** Automatically block IP when ingest returns BLOCK verdict (default: false) */
+  autoBlockOnBlock?: boolean;
+  /** TTL in ms for auto-blocked IPs (default: 3600000 = 1 hour) */
+  autoBlockTTL?: number;
 }
 
-export interface JidarConfig extends Required<JidarOptions> { }
+export interface ArgusConfig extends Required<ArgusOptions> { }
 
-/** Event response from Jidar API */
+/** Event response from Argus API */
 export interface Event {
-  ID: string;
   id?: string;
   event_id?: string;
-  SessionID?: string;
-  EnvironmentID?: string;
-  Time?: string;
-  Payload?: Record<string, unknown>;
-  Session?: Session;
-  Environment?: Record<string, unknown>;
-  Decision?: Decision;
-  Investigations?: Investigation[];
-  // Signal from ingest response (for middleware use)
+  session_id?: string;
+  environment_id?: string;
+  time?: string;
+  payload?: Record<string, unknown>;
+  session?: Session;
+  environment?: Record<string, unknown>;
+  decision?: Decision;
+  investigations?: Investigation[];
   verdict?: string;
   signal?: string;
   anomaly_score?: number;
 }
 
-/** Decision/verdict from Jidar API */
+/** Decision/verdict from Argus API */
 export interface Decision {
   verdict: 'Allow' | 'Block' | 'Pending' | 'allow' | 'block' | 'pending';
   reason?: string;
 }
 
-/** Investigation from Jidar API */
+/** Investigation from Argus API */
 export interface Investigation {
   id: string;
   event_id: string;
@@ -63,7 +65,7 @@ export interface Investigation {
   findings?: Record<string, unknown>;
 }
 
-/** Session from Jidar API */
+/** Session from Argus API */
 export interface Session {
   id: string;
   identity_id: string;
@@ -84,65 +86,61 @@ export interface BlockStatus {
   block_reason: string;
 }
 
-/** Custom error classes */
-export class JidarError extends Error {
+export class ArgusError extends Error {
   constructor(message: string) {
     super(message);
-    this.name = 'JidarError';
+    this.name = 'ArgusError';
   }
 }
 
-export class JidarAPIError extends JidarError {
+export class ArgusAPIError extends ArgusError {
   statusCode: number;
   response: string;
-
   constructor(message: string, statusCode: number, response: string) {
     super(message);
-    this.name = 'JidarAPIError';
+    this.name = 'ArgusAPIError';
     this.statusCode = statusCode;
     this.response = response;
   }
 }
 
-export class JidarAuthenticationError extends JidarAPIError {
+export class ArgusAuthenticationError extends ArgusAPIError {
   constructor(message: string, statusCode: number, response: string) {
     super(message, statusCode, response);
-    this.name = 'JidarAuthenticationError';
+    this.name = 'ArgusAuthenticationError';
   }
 }
 
-export class JidarRateLimitError extends JidarAPIError {
+export class ArgusRateLimitError extends ArgusAPIError {
   retryAfter: number;
-
   constructor(message: string, statusCode: number, response: string, retryAfter: number) {
     super(message, statusCode, response);
-    this.name = 'JidarRateLimitError';
+    this.name = 'ArgusRateLimitError';
     this.retryAfter = retryAfter;
   }
 }
 
-export class JidarTimeoutError extends JidarError {
+export class ArgusTimeoutError extends ArgusError {
   constructor(message: string) {
     super(message);
-    this.name = 'JidarTimeoutError';
+    this.name = 'ArgusTimeoutError';
   }
 }
 
-export class JidarCircuitOpenError extends JidarError {
+export class ArgusCircuitOpenError extends ArgusError {
   constructor(message: string) {
     super(message);
-    this.name = 'JidarCircuitOpenError';
+    this.name = 'ArgusCircuitOpenError';
   }
 }
 
-export class JidarValidationError extends JidarError {
+export class ArgusValidationError extends ArgusError {
   constructor(message: string) {
     super(message);
-    this.name = 'JidarValidationError';
+    this.name = 'ArgusValidationError';
   }
 }
 
-/** Decision verdict helpers */
 export function isAllowed(decision: Decision): boolean {
   return decision.verdict.toLowerCase() === 'allow';
 }
@@ -173,5 +171,16 @@ export interface ProxyResponse {
   status: number;
   headers: Record<string, string>;
   body: unknown;
-  jidar: ProxySecurityResult;
+  argus: ProxySecurityResult;
+}
+
+/** Blocklist entry from API */
+export interface BlocklistEntry {
+  id: string;
+  type: 'ip' | 'user';
+  value: string;
+  reason: string;
+  blocked_at: string;
+  expires_at: string | null;
+  environment_id: string;
 }

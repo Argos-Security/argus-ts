@@ -1,7 +1,7 @@
 /**
- * Jidar Security SDK - Core Client
+ * Argus Security SDK - Core Client
  * 
- * Production-ready TypeScript client for Jidar security API.
+ * Production-ready TypeScript client for Argus security API.
  * Features:
  * - Retry with exponential backoff and jitter
  * - Circuit breaker pattern
@@ -10,22 +10,23 @@
  */
 
 import {
-  JidarConfig,
-  JidarOptions,
+  ArgusConfig,
+  ArgusOptions,
   Event,
   Decision,
   Investigation,
   Session,
-  JidarError,
-  JidarAPIError,
-  JidarAuthenticationError,
-  JidarRateLimitError,
-  JidarTimeoutError,
-  JidarCircuitOpenError,
-  JidarValidationError,
+  ArgusError,
+  ArgusAPIError,
+  ArgusAuthenticationError,
+  ArgusRateLimitError,
+  ArgusTimeoutError,
+  ArgusCircuitOpenError,
+  ArgusValidationError,
   BlockStatus,
   ProxyOptions,
   ProxyResponse,
+  BlocklistEntry,
 } from './types';
 
 const DEFAULT_BASE_URL = 'http://localhost:7656';
@@ -42,15 +43,15 @@ export interface RequestOptions {
   signal?: AbortSignal;
 }
 
-export class JidarClient {
-  private readonly config: Required<JidarConfig>;
+export class ArgusClient {
+  private readonly config: Required<ArgusConfig>;
   private failureCount = 0;
   private lastFailureTime = 0;
   private circuitOpen = false;
   private eventQueue: Array<{ payload: Record<string, unknown>; metadata?: Record<string, string> }> = [];
   private queueLock = false;
 
-  constructor(options: JidarOptions) {
+  constructor(options: ArgusOptions) {
     this.config = {
       apiKey: options.apiKey,
       baseURL: options.baseURL ?? DEFAULT_BASE_URL,
@@ -63,6 +64,8 @@ export class JidarClient {
       circuitBreakerThreshold: options.circuitBreakerThreshold ?? DEFAULT_CIRCUIT_BREAKER_THRESHOLD,
       circuitBreakerTimeout: options.circuitBreakerTimeout ?? DEFAULT_CIRCUIT_BREAKER_TIMEOUT,
       queueSize: options.queueSize ?? DEFAULT_QUEUE_SIZE,
+      autoBlockOnBlock: options.autoBlockOnBlock ?? false,
+      autoBlockTTL: options.autoBlockTTL ?? 3600000,
     };
   }
 
@@ -70,7 +73,7 @@ export class JidarClient {
     return {
       'Content-Type': 'application/json',
       'X-API-Key': this.config.apiKey,
-      'User-Agent': 'Jidar-TS-SDK/1.0.0',
+      'User-Agent': 'Argus-SDK/1.0.0',
     };
   }
 
@@ -80,7 +83,7 @@ export class JidarClient {
     if (this.lastFailureTime) {
       const elapsed = Date.now() - this.lastFailureTime;
       if (elapsed > this.config.circuitBreakerTimeout) {
-        console.log('[Jidar] Circuit breaker: attempting reset');
+        console.log('[Argus] Circuit breaker: attempting reset');
         this.circuitOpen = false;
         this.failureCount = 0;
         return false;
@@ -96,7 +99,7 @@ export class JidarClient {
 
     if (this.failureCount >= this.config.circuitBreakerThreshold) {
       this.circuitOpen = true;
-      console.warn(`[Jidar] Circuit breaker opened after ${this.failureCount} failures`);
+      console.warn(`[Argus] Circuit breaker opened after ${this.failureCount} failures`);
     }
   }
 
@@ -130,10 +133,10 @@ export class JidarClient {
     params?: Record<string, string>
   ): Promise<T> {
     if (this.isCircuitOpen()) {
-      throw new JidarCircuitOpenError('Circuit breaker is open. Too many recent failures.');
+      throw new ArgusCircuitOpenError('Circuit breaker is open. Too many recent failures.');
     }
 
-    let lastError: Error = new JidarError('Unknown error');
+    let lastError: Error = new ArgusError('Unknown error');
     const url = new URL(endpoint, this.config.baseURL);
 
     if (params) {
@@ -167,31 +170,31 @@ export class JidarClient {
         const errorText = await response.text();
 
         if (response.status === 401) {
-          throw new JidarAuthenticationError('Invalid API key', response.status, errorText);
+          throw new ArgusAuthenticationError('Invalid API key', response.status, errorText);
         }
 
         if (response.status === 429) {
           const retryAfter = parseFloat(response.headers.get('Retry-After') || '60');
-          throw new JidarRateLimitError('Rate limit exceeded', response.status, errorText, retryAfter);
+          throw new ArgusRateLimitError('Rate limit exceeded', response.status, errorText, retryAfter);
         }
 
         if (response.status >= 500) {
-          throw new JidarAPIError(`Server error: ${response.status}`, response.status, errorText);
+          throw new ArgusAPIError(`Server error: ${response.status}`, response.status, errorText);
         }
 
-        throw new JidarAPIError(`API error: ${response.status}`, response.status, errorText);
+        throw new ArgusAPIError(`API error: ${response.status}`, response.status, errorText);
 
       } catch (error) {
-        if (error instanceof JidarError) {
+        if (error instanceof ArgusError) {
           throw error;
         }
 
         if (error instanceof Error) {
           if (error.name === 'TimeoutError' || error.message.includes('timeout')) {
-            lastError = new JidarTimeoutError(`Request timeout: ${error.message}`);
+            lastError = new ArgusTimeoutError(`Request timeout: ${error.message}`);
             if (attempt < this.config.maxRetries) {
               const delay = this.calculateDelay(attempt + 1);
-              console.warn(`[Jidar] Request timeout, retrying in ${delay.toFixed(0)}ms`);
+              console.warn(`[Argus] Request timeout, retrying in ${delay.toFixed(0)}ms`);
               await this.sleep(delay);
             } else {
               this.recordFailure();
@@ -200,10 +203,10 @@ export class JidarClient {
           }
 
           if (error.message.includes('Failed to fetch') || error.message.includes('NetworkError')) {
-            lastError = new JidarError(`Connection error: ${error.message}`);
+            lastError = new ArgusError(`Connection error: ${error.message}`);
             if (attempt < this.config.maxRetries) {
               const delay = this.calculateDelay(attempt + 1);
-              console.warn(`[Jidar] Connection error, retrying in ${delay.toFixed(0)}ms`);
+              console.warn(`[Argus] Connection error, retrying in ${delay.toFixed(0)}ms`);
               await this.sleep(delay);
             } else {
               this.recordFailure();
@@ -212,7 +215,7 @@ export class JidarClient {
           }
         }
 
-        lastError = new JidarError(`Unexpected error: ${error instanceof Error ? error.message : String(error)}`);
+        lastError = new ArgusError(`Unexpected error: ${error instanceof Error ? error.message : String(error)}`);
         this.recordFailure();
         throw lastError;
       }
@@ -226,7 +229,7 @@ export class JidarClient {
   }
 
   /**
-   * Ingest a single event to the Jidar API.
+   * Ingest a single event to the Argus API.
    */
   async ingest(
     payload: Record<string, unknown>,
@@ -240,6 +243,20 @@ export class JidarClient {
     const response = await this.request<Event>('POST', '/api/v1/ingest', data);
     // @ts-ignore - Normalize ID field (API returns event_id, we prefer ID)
     response.id = response.event_id || response.id || response.ID || 'unknown';
+
+    // Auto-block IP if verdict is BLOCK and auto-block is enabled
+    if (this.config.autoBlockOnBlock) {
+      const verdict = (response.verdict || response.signal || '').toUpperCase();
+      if (verdict === 'BLOCK' && metadata?.client_ip && metadata?.env_id) {
+        try {
+          await this.blockIP(metadata.client_ip, metadata.env_id, 'auto_blocked: ML verdict');
+          console.log(`[Argus] Auto-blocked IP ${metadata.client_ip} after BLOCK verdict`);
+        } catch (err) {
+          console.error(`[Argus] Auto-block failed for IP ${metadata.client_ip}:`, err);
+        }
+      }
+    }
+
     return response;
   }
 
@@ -273,7 +290,7 @@ export class JidarClient {
    */
   queueEvent(payload: Record<string, unknown>, metadata?: Record<string, string>): void {
     if (this.eventQueue.length >= this.config.queueSize) {
-      console.warn('[Jidar] Event queue full, dropping oldest event');
+      console.warn('[Argus] Event queue full, dropping oldest event');
       this.eventQueue.shift();
     }
 
@@ -302,7 +319,7 @@ export class JidarClient {
   }
 
   /**
-   * Check the health of the Jidar API.
+   * Check the health of the Argus API.
    */
   async healthCheck(): Promise<Record<string, unknown>> {
     const response = await this.request<Record<string, unknown>>('GET', '/health');
@@ -310,7 +327,7 @@ export class JidarClient {
   }
 
   /**
-   * Check if an IP is blocked in Jidar.
+   * Check if an IP is blocked in Argus.
    */
   async isBlocked(ip: string): Promise<{ blocked: boolean; reason: string }> {
     const response = await this.request<{ blocked: boolean; reason: string }>(
@@ -323,7 +340,7 @@ export class JidarClient {
   }
 
   /**
-   * Check if a user_id is blocked in Jidar.
+   * Check if a user_id is blocked in Argus.
    */
   async isUserBlocked(userId: string): Promise<{ blocked: boolean; reason: string }> {
     const response = await this.request<{ blocked: boolean; reason: string }>(
@@ -376,7 +393,56 @@ export class JidarClient {
   }
 
   /**
-   * Proxy a request to a third-party API through Jidar.
+   * Get all blocklist entries.
+   */
+  async getBlocklist(): Promise<BlocklistEntry[]> {
+    const response = await this.request<BlocklistEntry[]>('GET', '/api/v1/admin/blocklist');
+    return response;
+  }
+
+  /**
+   * Block an IP address.
+   */
+  async blockIP(ip: string, environmentId: string, reason?: string): Promise<BlocklistEntry> {
+    const data: Record<string, unknown> = {
+      type: 'ip',
+      value: ip,
+      environment_id: environmentId,
+    };
+    if (reason) {
+      data.reason = reason;
+    }
+
+    const response = await this.request<BlocklistEntry>('POST', '/api/v1/admin/blocklist', data);
+    return response;
+  }
+
+  /**
+   * Block a user.
+   */
+  async blockUser(userId: string, environmentId: string, reason?: string): Promise<BlocklistEntry> {
+    const data: Record<string, unknown> = {
+      type: 'user',
+      value: userId,
+      environment_id: environmentId,
+    };
+    if (reason) {
+      data.reason = reason;
+    }
+
+    const response = await this.request<BlocklistEntry>('POST', '/api/v1/admin/blocklist', data);
+    return response;
+  }
+
+  /**
+   * Remove an entry from the blocklist.
+   */
+  async unblock(entryId: string): Promise<void> {
+    await this.request<void>('DELETE', `/api/v1/admin/blocklist/${entryId}`);
+  }
+
+  /**
+   * Proxy a request to a third-party API through Argus.
    * Applies security checks (IP/user blocklist) before forwarding.
    */
   async proxy(options: ProxyOptions): Promise<ProxyResponse> {
@@ -400,8 +466,8 @@ export class JidarClient {
 }
 
 /**
- * Create a JidarClient with sensible defaults.
+ * Create an ArgusClient with sensible defaults.
  */
-export function createClient(options: JidarOptions): JidarClient {
-  return new JidarClient(options);
+export function createClient(options: ArgusOptions): ArgusClient {
+  return new ArgusClient(options);
 }

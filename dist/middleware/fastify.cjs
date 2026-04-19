@@ -20,11 +20,11 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // src/middleware/fastify.ts
 var fastify_exports = {};
 __export(fastify_exports, {
-  jidarFastify: () => jidarFastify
+  argusFastify: () => argusFastify
 });
 module.exports = __toCommonJS(fastify_exports);
 var DEFAULT_EXCLUDE_PATHS = ["/health", "/metrics", "/_health"];
-var jidarFastify = async (fastify, options) => {
+var argusFastify = async (fastify, options) => {
   const {
     client,
     mode = "async",
@@ -41,15 +41,15 @@ var jidarFastify = async (fastify, options) => {
       try {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
-          reply.header("X-Jidar-Verdict", "block");
-          reply.header("X-Jidar-Reason", "ip_blocked:" + result.reason);
+          reply.header("X-Argus-Verdict", "block");
+          reply.header("X-Argus-Reason", "ip_blocked:" + result.reason);
           return reply.status(403).send({
             error: "blocked",
-            reason: "IP blocked by Jidar: " + result.reason
+            reason: "IP blocked by Argus: " + result.reason
           });
         }
       } catch (error) {
-        console.error("[Jidar] Error checking blocklist:", error);
+        console.error("[Argus] Error checking blocklist:", error);
       }
     }
     const payload = {
@@ -69,7 +69,7 @@ var jidarFastify = async (fastify, options) => {
         const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
         const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
         const decision = { verdict, reason };
-        request.jidarDecision = decision;
+        request.argusDecision = decision;
         if (verdict === "block") {
           return reply.status(403).send({ error: "blocked", reason });
         }
@@ -77,13 +77,13 @@ var jidarFastify = async (fastify, options) => {
         client.queueEvent(payload, { source: "middleware-fastify-async" });
       }
     } catch (error) {
-      console.error("[Jidar] Error processing request:", error);
+      console.error("[Argus] Error processing request:", error);
     }
   });
   fastify.addHook("onSend", async (request, reply) => {
-    const decision = request.jidarDecision;
-    reply.header("X-Jidar-Verdict", decision?.verdict || "allow");
-    reply.header("X-Jidar-Reason", decision?.reason || (mode === "async" ? "async_pending" : "sync_complete"));
+    const decision = request.argusDecision;
+    reply.header("X-Argus-Verdict", decision?.verdict || "allow");
+    reply.header("X-Argus-Reason", decision?.reason || (mode === "async" ? "async_pending" : "sync_complete"));
   });
 };
 function getClientIp(request) {
@@ -98,6 +98,6 @@ function getUserId(request, header) {
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
-  jidarFastify
+  argusFastify
 });
 //# sourceMappingURL=fastify.cjs.map
