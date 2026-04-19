@@ -5,6 +5,7 @@
 import { Request, Response, NextFunction, RequestHandler } from 'express';
 import { ArgusClient } from '../client';
 import { Decision } from '../types';
+import { extractClientIp } from '../utils/ip';
 
 export interface ExpressMiddlewareOptions {
   mode?: 'sync' | 'async';
@@ -35,7 +36,7 @@ export function createExpressMiddleware(
     }
 
     // Check if IP is blocked (fail-fast)
-    const clientIp = getClientIp(req);
+    const clientIp = getClientIp(req, client.getConfig().trustedProxies);
     if (clientIp && clientIp !== 'unknown') {
       try {
         const result = await client.isBlocked(clientIp);
@@ -115,18 +116,14 @@ export function createExpressMiddleware(
   };
 }
 
-function getClientIp(req: Request): string {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (forwarded) {
-    return (forwarded as string).split(',')[0].trim();
-  }
-  
-  const realIp = req.headers['x-real-ip'];
-  if (realIp) {
-    return realIp as string;
-  }
-  
-  return req.ip || req.socket.remoteAddress || 'unknown';
+function getClientIp(req: Request, trustedProxies?: string[]): string {
+  const directIp = req.ip || req.socket.remoteAddress || 'unknown';
+  return extractClientIp(
+    directIp,
+    req.headers['x-forwarded-for'],
+    req.headers['x-real-ip'],
+    trustedProxies
+  );
 }
 
 function getUserId(req: Request, header: string): string | undefined {

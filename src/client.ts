@@ -66,7 +66,12 @@ export class ArgusClient {
       queueSize: options.queueSize ?? DEFAULT_QUEUE_SIZE,
       autoBlockOnBlock: options.autoBlockOnBlock ?? false,
       autoBlockTTL: options.autoBlockTTL ?? 3600000,
+      trustedProxies: options.trustedProxies ?? [],
     };
+  }
+
+  public getConfig(): Required<JidarConfig> {
+    return this.config;
   }
 
   private getHeaders(): Record<string, string> {

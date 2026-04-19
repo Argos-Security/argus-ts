@@ -5,6 +5,7 @@
 import { Context, Next } from 'koa';
 import { ArgusClient } from '../client';
 import { Decision } from '../types';
+import { extractClientIp } from '../utils/ip';
 
 export interface KoaMiddlewareOptions {
   client: ArgusClient;
@@ -32,7 +33,7 @@ export function createKoaMiddleware(options: KoaMiddlewareOptions) {
     }
 
     // Check if IP is blocked (fail-fast)
-    const clientIp = getClientIp(ctx);
+    const clientIp = getClientIp(ctx, client.getConfig().trustedProxies);
     if (clientIp && clientIp !== 'unknown') {
       try {
         const result = await client.isBlocked(clientIp);
@@ -95,10 +96,14 @@ export function createKoaMiddleware(options: KoaMiddlewareOptions) {
   };
 }
 
-function getClientIp(ctx: Context): string {
-  const forwarded = ctx.headers['x-forwarded-for'];
-  if (forwarded) return (forwarded as string).split(',')[0].trim();
-  return ctx.ip || 'unknown';
+function getClientIp(ctx: Context, trustedProxies?: string[]): string {
+  const directIp = ctx.ip || 'unknown';
+  return extractClientIp(
+    directIp,
+    ctx.headers['x-forwarded-for'] as string | string[] | undefined,
+    ctx.headers['x-real-ip'] as string | string[] | undefined,
+    trustedProxies
+  );
 }
 
 function getUserId(ctx: Context, header: string): string | undefined {

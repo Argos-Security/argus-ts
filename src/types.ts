@@ -29,6 +29,8 @@ export interface ArgusOptions {
   autoBlockOnBlock?: boolean;
   /** TTL in ms for auto-blocked IPs (default: 3600000 = 1 hour) */
   autoBlockTTL?: number;
+  /** Trusted proxies CIDR ranges for IP extraction */
+  trustedProxies?: string[];
 }
 
 export interface ArgusConfig extends Required<ArgusOptions> { }
