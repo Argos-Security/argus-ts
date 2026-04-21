@@ -1,14 +1,14 @@
 /**
- * Argus SDK - Fastify Middleware
+ * argos SDK - Fastify Middleware
  */
 
 import { FastifyRequest, FastifyReply, FastifyPluginCallback } from 'fastify';
-import { ArgusClient } from '../client';
+import { argosClient } from '../client';
 import { Decision } from '../types';
 import { extractClientIp } from '../utils/ip';
 
 export interface FastifyMiddlewareOptions {
-  client: ArgusClient;
+  client: argosClient;
   mode?: 'sync' | 'async';
   includeHeaders?: boolean;
   excludePaths?: string[];
@@ -40,15 +40,15 @@ export const argusFastify: FastifyPluginCallback<FastifyMiddlewareOptions> = asy
       try {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
-          reply.header('X-Argus-Verdict', 'block');
-          reply.header('X-Argus-Reason', 'ip_blocked:' + result.reason);
+          reply.header('X-argos-Verdict', 'block');
+          reply.header('X-argos-Reason', 'ip_blocked:' + result.reason);
           return reply.status(403).send({
             error: 'blocked',
-            reason: 'IP blocked by Argus: ' + result.reason,
+            reason: 'IP blocked by argos: ' + result.reason,
           });
         }
       } catch (error) {
-        console.error('[Argus] Error checking blocklist:', error);
+        console.error('[argos] Error checking blocklist:', error);
       }
     }
 
@@ -85,14 +85,14 @@ export const argusFastify: FastifyPluginCallback<FastifyMiddlewareOptions> = asy
         client.queueEvent(payload, { source: 'middleware-fastify-async' });
       }
     } catch (error) {
-      console.error('[Argus] Error processing request:', error);
+      console.error('[argos] Error processing request:', error);
     }
   });
 
   fastify.addHook('onSend', async (request: FastifyRequest, reply: FastifyReply) => {
     const decision = (request as Request & { argusDecision?: Decision }).argusDecision;
-    reply.header('X-Argus-Verdict', decision?.verdict || 'allow');
-    reply.header('X-Argus-Reason', decision?.reason || (mode === 'async' ? 'async_pending' : 'sync_complete'));
+    reply.header('X-argos-Verdict', decision?.verdict || 'allow');
+    reply.header('X-argos-Reason', decision?.reason || (mode === 'async' ? 'async_pending' : 'sync_complete'));
   });
 };
 

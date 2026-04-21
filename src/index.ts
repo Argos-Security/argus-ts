@@ -1,7 +1,7 @@
 /**
- * Argus Security SDK
+ * argos Security SDK
  * 
- * A production-grade TypeScript/JavaScript SDK for Argus security services.
+ * A production-grade TypeScript/JavaScript SDK for argos security services.
  * 
  * Features:
  * - Production Ready: Circuit breaker, retry with exponential backoff
@@ -31,20 +31,20 @@
  * }
  */
 
-export { ArgusClient, createClient } from './client';
+export { argosClient, createClient } from './client';
 export {
-  ArgusOptions,
+  argosOptions,
   Event,
   Decision,
   Investigation,
   Session,
-  ArgusError,
-  ArgusAPIError,
-  ArgusAuthenticationError,
-  ArgusRateLimitError,
-  ArgusTimeoutError,
-  ArgusCircuitOpenError,
-  ArgusValidationError,
+  argosError,
+  argosAPIError,
+  argosAuthenticationError,
+  argosRateLimitError,
+  argosTimeoutError,
+  argosCircuitOpenError,
+  argosValidationError,
   isAllowed,
   isBlocked,
   isPending,

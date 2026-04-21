@@ -76,14 +76,14 @@ function createKoaMiddleware(options) {
       try {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
-          ctx.set("X-Argus-Verdict", "block");
-          ctx.set("X-Argus-Reason", "ip_blocked:" + result.reason);
+          ctx.set("X-argos-Verdict", "block");
+          ctx.set("X-argos-Reason", "ip_blocked:" + result.reason);
           ctx.status = 403;
-          ctx.body = { error: "blocked", reason: "IP blocked by Argus: " + result.reason };
+          ctx.body = { error: "blocked", reason: "IP blocked by argos: " + result.reason };
           return;
         }
       } catch (error) {
-        console.error("[Argus] Error checking blocklist:", error);
+        console.error("[argos] Error checking blocklist:", error);
       }
     }
     const payload = {
@@ -113,12 +113,12 @@ function createKoaMiddleware(options) {
         client.queueEvent(payload, { source: "middleware-koa-async" });
       }
     } catch (error) {
-      console.error("[Argus] Error processing request:", error);
+      console.error("[argos] Error processing request:", error);
     }
     await next();
     const decision = ctx.argusDecision;
-    ctx.set("X-Argus-Verdict", decision?.verdict || "allow");
-    ctx.set("X-Argus-Reason", decision?.reason || (mode === "async" ? "async_pending" : "sync_complete"));
+    ctx.set("X-argos-Verdict", decision?.verdict || "allow");
+    ctx.set("X-argos-Reason", decision?.reason || (mode === "async" ? "async_pending" : "sync_complete"));
   };
 }
 function getClientIp(ctx, trustedProxies) {

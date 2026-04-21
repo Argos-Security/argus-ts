@@ -1,6 +1,6 @@
-import { JidarClient } from './src/client';
+import { argosClient } from './src/client';
 
-const client = new JidarClient({
+const client = new argosClient({
   apiKey: 'jidar_env_491b41bcc413856f9429c22e6371adea',
   baseURL: 'http://localhost:7656'
 });

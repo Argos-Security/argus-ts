@@ -1,11 +1,11 @@
 /**
- * Argus Security SDK - Types
+ * argos Security SDK - Types
  */
 
-export interface ArgusOptions {
-  /** Your Argus API key */
+export interface argosOptions {
+  /** Your argos API key */
   apiKey: string;
-  /** Base URL of the Argus API (default: http://localhost:7656) */
+  /** Base URL of the argos API (default: http://localhost:7656) */
   baseURL?: string;
   /** Request timeout in ms (default: 30000) */
   timeout?: number;
@@ -33,9 +33,9 @@ export interface ArgusOptions {
   trustedProxies?: string[];
 }
 
-export interface ArgusConfig extends Required<ArgusOptions> { }
+export interface argosConfig extends Required<argosOptions> { }
 
-/** Event response from Argus API */
+/** Event response from argos API */
 export interface Event {
   id?: string;
   event_id?: string;
@@ -52,13 +52,13 @@ export interface Event {
   anomaly_score?: number;
 }
 
-/** Decision/verdict from Argus API */
+/** Decision/verdict from argos API */
 export interface Decision {
   verdict: 'Allow' | 'Block' | 'Pending' | 'allow' | 'block' | 'pending';
   reason?: string;
 }
 
-/** Investigation from Argus API */
+/** Investigation from argos API */
 export interface Investigation {
   id: string;
   event_id: string;
@@ -67,7 +67,7 @@ export interface Investigation {
   findings?: Record<string, unknown>;
 }
 
-/** Session from Argus API */
+/** Session from argos API */
 export interface Session {
   id: string;
   identity_id: string;
@@ -88,58 +88,58 @@ export interface BlockStatus {
   block_reason: string;
 }
 
-export class ArgusError extends Error {
+export class argosError extends Error {
   constructor(message: string) {
     super(message);
-    this.name = 'ArgusError';
+    this.name = 'argosError';
   }
 }
 
-export class ArgusAPIError extends ArgusError {
+export class argosAPIError extends argosError {
   statusCode: number;
   response: string;
   constructor(message: string, statusCode: number, response: string) {
     super(message);
-    this.name = 'ArgusAPIError';
+    this.name = 'argosAPIError';
     this.statusCode = statusCode;
     this.response = response;
   }
 }
 
-export class ArgusAuthenticationError extends ArgusAPIError {
+export class argosAuthenticationError extends argosAPIError {
   constructor(message: string, statusCode: number, response: string) {
     super(message, statusCode, response);
-    this.name = 'ArgusAuthenticationError';
+    this.name = 'argosAuthenticationError';
   }
 }
 
-export class ArgusRateLimitError extends ArgusAPIError {
+export class argosRateLimitError extends argosAPIError {
   retryAfter: number;
   constructor(message: string, statusCode: number, response: string, retryAfter: number) {
     super(message, statusCode, response);
-    this.name = 'ArgusRateLimitError';
+    this.name = 'argosRateLimitError';
     this.retryAfter = retryAfter;
   }
 }
 
-export class ArgusTimeoutError extends ArgusError {
+export class argosTimeoutError extends argosError {
   constructor(message: string) {
     super(message);
-    this.name = 'ArgusTimeoutError';
+    this.name = 'argosTimeoutError';
   }
 }
 
-export class ArgusCircuitOpenError extends ArgusError {
+export class argosCircuitOpenError extends argosError {
   constructor(message: string) {
     super(message);
-    this.name = 'ArgusCircuitOpenError';
+    this.name = 'argosCircuitOpenError';
   }
 }
 
-export class ArgusValidationError extends ArgusError {
+export class argosValidationError extends argosError {
   constructor(message: string) {
     super(message);
-    this.name = 'ArgusValidationError';
+    this.name = 'argosValidationError';
   }
 }
 

@@ -1,8 +1,8 @@
 import http from 'http';
-import { JidarClient } from './src/client';
+import { argosClient } from './src/client';
 
 const PORT = 3010;
-const client = new JidarClient({
+const client = new argosClient({
   apiKey: 'jidar_env_491b41bcc413856f9429c22e6371adea',
   baseURL: 'http://localhost:7656'
 });
@@ -45,8 +45,8 @@ const server = http.createServer((req, res) => {
     
     res.writeHead(200, {
       'Content-Type': 'application/json',
-      'X-Jidar-Verdict': 'allow',
-      'X-Jidar-Reason': 'async'
+      'X-argos-Verdict': 'allow',
+      'X-argos-Reason': 'async'
     });
     res.end(JSON.stringify(result));
   });

@@ -1,12 +1,12 @@
 import { FastifyPluginCallback } from 'fastify';
-import { c as ArgusClient } from '../client-Dq8W6glX.cjs';
+import { f as argosClient } from '../client-DXaAoTnA.cjs';
 
 /**
- * Argus SDK - Fastify Middleware
+ * argos SDK - Fastify Middleware
  */
 
 interface FastifyMiddlewareOptions {
-    client: ArgusClient;
+    client: argosClient;
     mode?: 'sync' | 'async';
     includeHeaders?: boolean;
     excludePaths?: string[];

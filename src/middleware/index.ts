@@ -1,5 +1,5 @@
 /**
- * Argus SDK - Middleware
+ * argos SDK - Middleware
  * 
  * Note: Install the corresponding framework before using:
  * npm install express fastify koa next

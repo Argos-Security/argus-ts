@@ -76,15 +76,15 @@ function createExpressMiddleware(client, options = {}) {
       try {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
-          res.setHeader("X-Argus-Verdict", "block");
-          res.setHeader("X-Argus-Reason", "ip_blocked:" + result.reason);
+          res.setHeader("X-argos-Verdict", "block");
+          res.setHeader("X-argos-Reason", "ip_blocked:" + result.reason);
           return res.status(403).json({
             error: "blocked",
-            reason: "IP blocked by Argus: " + result.reason
+            reason: "IP blocked by argos: " + result.reason
           });
         }
       } catch (error) {
-        console.error("[Argus] Error checking blocklist:", error);
+        console.error("[argos] Error checking blocklist:", error);
       }
     }
     const payload = {
@@ -118,12 +118,12 @@ function createExpressMiddleware(client, options = {}) {
         client.queueEvent(payload, { source: "middleware-express-async" });
       }
     } catch (error) {
-      console.error("[Argus] Error processing request:", error);
+      console.error("[argos] Error processing request:", error);
     }
     const originalJson = res.json.bind(res);
     res.json = (body) => {
-      res.setHeader("X-Argus-Verdict", mode === "sync" ? req.argusDecision?.verdict || "allow" : "allow");
-      res.setHeader("X-Argus-Reason", mode === "sync" ? req.argusDecision?.reason || "sync_complete" : "async_pending");
+      res.setHeader("X-argos-Verdict", mode === "sync" ? req.argusDecision?.verdict || "allow" : "allow");
+      res.setHeader("X-argos-Reason", mode === "sync" ? req.argusDecision?.reason || "sync_complete" : "async_pending");
       return originalJson(body);
     };
     next();

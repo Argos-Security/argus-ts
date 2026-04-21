@@ -1,6 +1,6 @@
-# Argus Security SDK
+# argos Security SDK
 
-A production-grade TypeScript/JavaScript SDK for integrating Argus security services.
+A production-grade TypeScript/JavaScript SDK for integrating argos security services.
 
 ## Features
 
@@ -121,7 +121,7 @@ export const config = {
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `apiKey` | string | (required) | Your Argus API Key |
+| `apiKey` | string | (required) | Your argos API Key |
 | `timeout` | number | `30000` | Request timeout in ms |
 | `maxRetries` | number | `3` | Maximum retry attempts |
 | `circuitBreakerThreshold` | number | `5` | Failures before circuit opens |
@@ -144,21 +144,21 @@ createExpressMiddleware(client, {
 
 ```typescript
 import { 
-  ArgusError, 
-  ArgusAuthenticationError,
-  ArgusRateLimitError,
-  ArgusTimeoutError,
-  ArgusCircuitOpenError
+  argosError, 
+  argosAuthenticationError,
+  argosRateLimitError,
+  argosTimeoutError,
+  argosCircuitOpenError
 } from 'argus-sdk';
 
 try {
   const event = await client.ingest({...});
 } catch (e) {
-  if (e instanceof ArgusAuthenticationError) {
+  if (e instanceof argosAuthenticationError) {
     console.log('Invalid API key');
-  } else if (e instanceof ArgusRateLimitError) {
+  } else if (e instanceof argosRateLimitError) {
     console.log('Rate limited, retry after', e.retryAfter);
-  } else if (e instanceof ArgusCircuitOpenError) {
+  } else if (e instanceof argosCircuitOpenError) {
     console.log('Service unavailable');
   }
 }

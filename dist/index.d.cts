@@ -1,4 +1,4 @@
-export { A as ArgusAPIError, a as ArgusAuthenticationError, b as ArgusCircuitOpenError, c as ArgusClient, d as ArgusError, e as ArgusOptions, f as ArgusRateLimitError, g as ArgusTimeoutError, h as ArgusValidationError, D as Decision, E as Event, I as Investigation, P as ProxyOptions, i as ProxyResponse, j as ProxySecurityResult, S as Session, k as createClient, l as isAllowed, m as isBlocked, n as isPending } from './client-Dq8W6glX.cjs';
+export { D as Decision, E as Event, I as Investigation, P as ProxyOptions, a as ProxyResponse, b as ProxySecurityResult, S as Session, c as argosAPIError, d as argosAuthenticationError, e as argosCircuitOpenError, f as argosClient, g as argosError, h as argosOptions, i as argosRateLimitError, j as argosTimeoutError, k as argosValidationError, l as createClient, m as isAllowed, n as isBlocked, o as isPending } from './client-DXaAoTnA.cjs';
 export { ExpressMiddlewareOptions, createExpressMiddleware } from './middleware/express.cjs';
 export { FastifyMiddlewareOptions, argusFastify } from './middleware/fastify.cjs';
 export { KoaMiddlewareOptions, createKoaMiddleware } from './middleware/koa.cjs';
@@ -9,9 +9,9 @@ import 'koa';
 import 'next/server';
 
 /**
- * Argus Security SDK
+ * argos Security SDK
  *
- * A production-grade TypeScript/JavaScript SDK for Argus security services.
+ * A production-grade TypeScript/JavaScript SDK for argos security services.
  *
  * Features:
  * - Production Ready: Circuit breaker, retry with exponential backoff

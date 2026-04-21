@@ -1,5 +1,5 @@
 /**
- * Quick test for Jidar TypeScript SDK
+ * Quick test for argos TypeScript SDK
  */
 
 import { createClient, isBlocked, isAllowed, Decision } from './src/index';

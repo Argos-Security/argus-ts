@@ -1,14 +1,14 @@
 /**
- * Argus SDK - Koa Middleware
+ * argos SDK - Koa Middleware
  */
 
 import { Context, Next } from 'koa';
-import { ArgusClient } from '../client';
+import { argosClient } from '../client';
 import { Decision } from '../types';
 import { extractClientIp } from '../utils/ip';
 
 export interface KoaMiddlewareOptions {
-  client: ArgusClient;
+  client: argosClient;
   mode?: 'sync' | 'async';
   includeHeaders?: boolean;
   excludePaths?: string[];
@@ -38,14 +38,14 @@ export function createKoaMiddleware(options: KoaMiddlewareOptions) {
       try {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
-          ctx.set('X-Argus-Verdict', 'block');
-          ctx.set('X-Argus-Reason', 'ip_blocked:' + result.reason);
+          ctx.set('X-argos-Verdict', 'block');
+          ctx.set('X-argos-Reason', 'ip_blocked:' + result.reason);
           ctx.status = 403;
-          ctx.body = { error: 'blocked', reason: 'IP blocked by Argus: ' + result.reason };
+          ctx.body = { error: 'blocked', reason: 'IP blocked by argos: ' + result.reason };
           return;
         }
       } catch (error) {
-        console.error('[Argus] Error checking blocklist:', error);
+        console.error('[argos] Error checking blocklist:', error);
       }
     }
 
@@ -84,15 +84,15 @@ export function createKoaMiddleware(options: KoaMiddlewareOptions) {
         client.queueEvent(payload, { source: 'middleware-koa-async' });
       }
     } catch (error) {
-      console.error('[Argus] Error processing request:', error);
+      console.error('[argos] Error processing request:', error);
     }
 
     await next();
 
     // Add response headers
     const decision = (ctx as Context & { argusDecision?: Decision }).argusDecision;
-    ctx.set('X-Argus-Verdict', decision?.verdict || 'allow');
-    ctx.set('X-Argus-Reason', decision?.reason || (mode === 'async' ? 'async_pending' : 'sync_complete'));
+    ctx.set('X-argos-Verdict', decision?.verdict || 'allow');
+    ctx.set('X-argos-Reason', decision?.reason || (mode === 'async' ? 'async_pending' : 'sync_complete'));
   };
 }
 

@@ -1,12 +1,12 @@
 import { Context, Next } from 'koa';
-import { c as ArgusClient } from '../client-Dq8W6glX.cjs';
+import { f as argosClient } from '../client-DXaAoTnA.cjs';
 
 /**
- * Argus SDK - Koa Middleware
+ * argos SDK - Koa Middleware
  */
 
 interface KoaMiddlewareOptions {
-    client: ArgusClient;
+    client: argosClient;
     mode?: 'sync' | 'async';
     includeHeaders?: boolean;
     excludePaths?: string[];

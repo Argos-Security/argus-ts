@@ -112,15 +112,15 @@ var argusFastify = async (fastify, options) => {
       try {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
-          reply.header("X-Argus-Verdict", "block");
-          reply.header("X-Argus-Reason", "ip_blocked:" + result.reason);
+          reply.header("X-argos-Verdict", "block");
+          reply.header("X-argos-Reason", "ip_blocked:" + result.reason);
           return reply.status(403).send({
             error: "blocked",
-            reason: "IP blocked by Argus: " + result.reason
+            reason: "IP blocked by argos: " + result.reason
           });
         }
       } catch (error) {
-        console.error("[Argus] Error checking blocklist:", error);
+        console.error("[argos] Error checking blocklist:", error);
       }
     }
     const payload = {
@@ -148,13 +148,13 @@ var argusFastify = async (fastify, options) => {
         client.queueEvent(payload, { source: "middleware-fastify-async" });
       }
     } catch (error) {
-      console.error("[Argus] Error processing request:", error);
+      console.error("[argos] Error processing request:", error);
     }
   });
   fastify.addHook("onSend", async (request, reply) => {
     const decision = request.argusDecision;
-    reply.header("X-Argus-Verdict", decision?.verdict || "allow");
-    reply.header("X-Argus-Reason", decision?.reason || (mode === "async" ? "async_pending" : "sync_complete"));
+    reply.header("X-argos-Verdict", decision?.verdict || "allow");
+    reply.header("X-argos-Reason", decision?.reason || (mode === "async" ? "async_pending" : "sync_complete"));
   });
 };
 function getClientIp(request, trustedProxies) {

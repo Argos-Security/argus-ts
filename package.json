@@ -1,7 +1,7 @@
 {
-  "name": "argus-sdk",
+  "name": "argos-sdk",
   "version": "1.0.1",
-  "description": "Argus Security SDK for TypeScript/JavaScript",
+  "description": "argos Security SDK for TypeScript/JavaScript",
   "main": "dist/index.js",
   "module": "dist/index.mjs",
   "types": "dist/index.d.ts",
@@ -64,7 +64,7 @@
   "license": "MIT",
   "authors": [
     {
-      "name": "Argus Team",
+      "name": "argos Team",
       "email": "team@jidar.io"
     }
   ],
