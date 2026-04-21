@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { c as ArgusClient } from '../client-BZZBeYnD.js';
+import { c as ArgusClient } from '../client-Dq8W6glX.js';
 
 /**
  * Argus SDK - Next.js Middleware

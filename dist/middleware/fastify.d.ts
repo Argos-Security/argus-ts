@@ -1,5 +1,5 @@
 import { FastifyPluginCallback } from 'fastify';
-import { c as ArgusClient } from '../client-BZZBeYnD.js';
+import { c as ArgusClient } from '../client-Dq8W6glX.js';
 
 /**
  * Argus SDK - Fastify Middleware

@@ -1,4 +1,4 @@
-export { A as ArgusAPIError, a as ArgusAuthenticationError, b as ArgusCircuitOpenError, c as ArgusClient, d as ArgusError, e as ArgusOptions, f as ArgusRateLimitError, g as ArgusTimeoutError, h as ArgusValidationError, D as Decision, E as Event, I as Investigation, P as ProxyOptions, i as ProxyResponse, j as ProxySecurityResult, S as Session, k as createClient, l as isAllowed, m as isBlocked, n as isPending } from './client-BZZBeYnD.cjs';
+export { A as ArgusAPIError, a as ArgusAuthenticationError, b as ArgusCircuitOpenError, c as ArgusClient, d as ArgusError, e as ArgusOptions, f as ArgusRateLimitError, g as ArgusTimeoutError, h as ArgusValidationError, D as Decision, E as Event, I as Investigation, P as ProxyOptions, i as ProxyResponse, j as ProxySecurityResult, S as Session, k as createClient, l as isAllowed, m as isBlocked, n as isPending } from './client-Dq8W6glX.cjs';
 export { ExpressMiddlewareOptions, createExpressMiddleware } from './middleware/express.cjs';
 export { FastifyMiddlewareOptions, argusFastify } from './middleware/fastify.cjs';
 export { KoaMiddlewareOptions, createKoaMiddleware } from './middleware/koa.cjs';
@@ -24,7 +24,7 @@ import 'next/server';
  *
  * const client = createClient({
  *   apiKey: 'argus_env_...',
- *   baseURL: 'https://api.argus.io'
+ *   baseURL: 'https://argos-api.tachynoix.net'
  * });
  *
  * // Ingest event

@@ -28,6 +28,10 @@ interface ArgusOptions {
     autoBlockOnBlock?: boolean;
     /** TTL in ms for auto-blocked IPs (default: 3600000 = 1 hour) */
     autoBlockTTL?: number;
+    /** Trusted proxies CIDR ranges for IP extraction */
+    trustedProxies?: string[];
+}
+interface ArgusConfig extends Required<ArgusOptions> {
 }
 /** Event response from Argus API */
 interface Event {
@@ -156,6 +160,7 @@ declare class ArgusClient {
     private eventQueue;
     private queueLock;
     constructor(options: ArgusOptions);
+    getConfig(): Required<ArgusConfig>;
     private getHeaders;
     private isCircuitOpen;
     private recordFailure;

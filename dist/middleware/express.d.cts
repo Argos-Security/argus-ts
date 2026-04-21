@@ -1,5 +1,5 @@
 import { RequestHandler } from 'express';
-import { c as ArgusClient } from '../client-BZZBeYnD.cjs';
+import { c as ArgusClient } from '../client-Dq8W6glX.cjs';
 
 /**
  * Argus SDK - Express Middleware

@@ -1,5 +1,5 @@
 import { Context, Next } from 'koa';
-import { c as ArgusClient } from '../client-BZZBeYnD.js';
+import { c as ArgusClient } from '../client-Dq8W6glX.js';
 
 /**
  * Argus SDK - Koa Middleware

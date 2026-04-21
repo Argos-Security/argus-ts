@@ -14,7 +14,7 @@
  * 
  * const client = createClient({
  *   apiKey: 'argus_env_...',
- *   baseURL: 'https://api.argus.io'
+ *   baseURL: 'https://argos-api.tachynoix.net'
  * });
  * 
  * // Ingest event

@@ -67,7 +67,7 @@ var ArgusCircuitOpenError = class extends ArgusError {
 };
 
 // src/client.ts
-var DEFAULT_BASE_URL = "http://localhost:7656";
+var DEFAULT_BASE_URL = "https://argos-api.tachynoix.net";
 var DEFAULT_TIMEOUT = 3e4;
 var DEFAULT_MAX_RETRIES = 3;
 var DEFAULT_RETRY_BASE_DELAY = 500;
@@ -95,8 +95,12 @@ var ArgusClient = class {
       circuitBreakerTimeout: options.circuitBreakerTimeout ?? DEFAULT_CIRCUIT_BREAKER_TIMEOUT,
       queueSize: options.queueSize ?? DEFAULT_QUEUE_SIZE,
       autoBlockOnBlock: options.autoBlockOnBlock ?? false,
-      autoBlockTTL: options.autoBlockTTL ?? 36e5
+      autoBlockTTL: options.autoBlockTTL ?? 36e5,
+      trustedProxies: options.trustedProxies ?? []
     };
+  }
+  getConfig() {
+    return this.config;
   }
   getHeaders() {
     return {

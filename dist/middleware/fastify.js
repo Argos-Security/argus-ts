@@ -1,3 +1,62 @@
+// src/utils/ip.ts
+import * as net from "net";
+function ipToLong(ip) {
+  return ip.split(".").reduce((long, octet) => (long << 8) + parseInt(octet, 10), 0) >>> 0;
+}
+function normalizeIp(ip) {
+  if (ip.startsWith("::ffff:")) {
+    return ip.substring(7);
+  }
+  return ip;
+}
+function isIpInCidr(ipStr, cidr) {
+  const ip = normalizeIp(ipStr);
+  if (cidr === ip) return true;
+  if (!cidr.includes("/")) return false;
+  const [subnetStr, maskStr] = cidr.split("/");
+  const subnet = normalizeIp(subnetStr);
+  const maskInt = parseInt(maskStr, 10);
+  if (net.isIPv4(ip) && net.isIPv4(subnet)) {
+    const ipLong = ipToLong(ip);
+    const subLong = ipToLong(subnet);
+    const bitMask = maskInt === 0 ? 0 : -1 << 32 - maskInt >>> 0;
+    return (ipLong & bitMask) === (subLong & bitMask);
+  }
+  if (net.isIPv6(ip) && net.isIPv6(subnet)) {
+    if (maskInt === 128) return ip === subnet;
+  }
+  return false;
+}
+function extractClientIp(directIpStr, xForwardedFor, xRealIp, trustedProxies) {
+  const directIp = normalizeIp(directIpStr || "unknown");
+  if (!trustedProxies || trustedProxies.length === 0) {
+    return directIp;
+  }
+  const isTrusted = trustedProxies.some((cidr) => isIpInCidr(directIp, cidr));
+  if (!isTrusted) {
+    return directIp;
+  }
+  if (xForwardedFor) {
+    const headerStr = Array.isArray(xForwardedFor) ? xForwardedFor[0] : xForwardedFor;
+    const parts = headerStr.split(",").map((s) => s.trim()).filter(Boolean);
+    for (const part of parts) {
+      const normalizedPart = normalizeIp(part);
+      if (!trustedProxies.some((cidr) => isIpInCidr(normalizedPart, cidr))) {
+        if (net.isIP(normalizedPart)) {
+          return normalizedPart;
+        }
+      }
+    }
+  }
+  if (xRealIp) {
+    const realIp = normalizeIp(Array.isArray(xRealIp) ? xRealIp[0] : xRealIp);
+    if (net.isIP(realIp)) {
+      return realIp;
+    }
+  }
+  return directIp;
+}
+
 // src/middleware/fastify.ts
 var DEFAULT_EXCLUDE_PATHS = ["/health", "/metrics", "/_health"];
 var argusFastify = async (fastify, options) => {
@@ -12,7 +71,7 @@ var argusFastify = async (fastify, options) => {
     if (excludePaths.some((path) => request.url.startsWith(path))) {
       return;
     }
-    const clientIp = getClientIp(request);
+    const clientIp = getClientIp(request, client.getConfig().trustedProxies);
     if (clientIp && clientIp !== "unknown") {
       try {
         const result = await client.isBlocked(clientIp);
@@ -62,10 +121,14 @@ var argusFastify = async (fastify, options) => {
     reply.header("X-Argus-Reason", decision?.reason || (mode === "async" ? "async_pending" : "sync_complete"));
   });
 };
-function getClientIp(request) {
-  const forwarded = request.headers["x-forwarded-for"];
-  if (forwarded) return forwarded.split(",")[0].trim();
-  return request.ip || "unknown";
+function getClientIp(request, trustedProxies) {
+  const directIp = request.ip || "unknown";
+  return extractClientIp(
+    directIp,
+    request.headers["x-forwarded-for"],
+    request.headers["x-real-ip"],
+    trustedProxies
+  );
 }
 function getUserId(request, header) {
   const userId = request.headers[header.toLowerCase()];
