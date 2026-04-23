@@ -13,6 +13,8 @@ export interface ExpressMiddlewareOptions {
   includeBody?: boolean;
   excludePaths?: string[];
   identityHeader?: string;
+  checkBlocklist?: boolean;
+  environmentId?: string;
 }
 
 const DEFAULT_EXCLUDE_PATHS = ['/health', '/metrics', '/_health'];
@@ -21,23 +23,24 @@ export function createExpressMiddleware(
   client: ArgosClient,
   options: ExpressMiddlewareOptions = {}
 ): RequestHandler {
+  const clientConfig = client.getConfig();
   const {
     mode = 'async',
     includeHeaders = true,
     includeBody = false,
     excludePaths = DEFAULT_EXCLUDE_PATHS,
     identityHeader = 'X-User-ID',
+    checkBlocklist = true,
+    environmentId = clientConfig.environmentId,
   } = options;
 
   return async (req: Request, res: Response, next: NextFunction) => {
-    // Skip excluded paths
     if (excludePaths.some(path => req.path.startsWith(path))) {
       return next();
     }
 
-    // Check if IP is blocked (fail-fast)
     const clientIp = getClientIp(req, client.getConfig().trustedProxies);
-    if (clientIp && clientIp !== 'unknown') {
+    if (checkBlocklist && clientIp && clientIp !== 'unknown') {
       try {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
@@ -53,7 +56,11 @@ export function createExpressMiddleware(
       }
     }
 
-    // Build payload
+    let requestBody: string | null = null;
+    if (includeBody && req.body) {
+      requestBody = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
+    }
+
     const payload: Record<string, unknown> = {
       event_type: req.method.toLowerCase(),
       path: req.path,
@@ -66,23 +73,24 @@ export function createExpressMiddleware(
       payload.headers = req.headers as Record<string, unknown>;
     }
 
-    if (includeBody && req.body) {
-      payload.body = req.body;
+    if (requestBody) {
+      payload.body = requestBody;
     }
 
     try {
       if (mode === 'sync') {
-        // Wait for decision
-        const event = await client.ingest(payload, { source: 'middleware-express-sync' });
+        const event = await client.ingest(payload, { 
+          source: 'middleware-express-sync',
+          client_ip: clientIp,
+          env_id: environmentId,
+        });
         
-        // Use signal from ingest response directly
         const signal = event.verdict || event.signal || 'ALLOW';
         const verdict = signal.toLowerCase() === 'block' ? 'block' : 'allow';
         const reason = event.anomaly_score !== undefined 
           ? `anomaly_score=${event.anomaly_score}` 
           : 'ingest_response';
 
-        // Add decision to request
         const decision: Decision = { verdict, reason };
         (req as Request & { argosDecision?: Decision }).argosDecision = decision;
 
@@ -93,14 +101,18 @@ export function createExpressMiddleware(
           });
         }
       } else {
-        // Queue and continue
-        client.queueEvent(payload, { source: 'middleware-express-async' });
+        client.ingest(payload, { 
+          source: 'middleware-express-async',
+          client_ip: clientIp,
+          env_id: environmentId,
+        }).catch(err => {
+          console.error('[Argos] Async ingest error:', err);
+        });
       }
     } catch (error) {
       console.error('[Argos] Error processing request:', error);
     }
 
-    // Add response headers
     const originalJson = res.json.bind(res);
     res.json = (body: unknown) => {
       res.setHeader('X-Argos-Verdict', mode === 'sync' ? 
@@ -130,7 +142,6 @@ function getUserId(req: Request, header: string): string | undefined {
   const userId = req.headers[header.toLowerCase()];
   if (userId) return userId as string;
   
-  // Check common auth headers
   for (const h of ['x-user-id', 'x-auth-user-id', 'remote-user']) {
     const value = req.headers[h];
     if (value) return value as string;

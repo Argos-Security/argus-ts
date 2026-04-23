@@ -13,17 +13,22 @@ export interface KoaMiddlewareOptions {
   includeHeaders?: boolean;
   excludePaths?: string[];
   identityHeader?: string;
+  checkBlocklist?: boolean;
+  environmentId?: string;
 }
 
 const DEFAULT_EXCLUDE_PATHS = ['/health', '/metrics', '/_health'];
 
 export function createKoaMiddleware(options: KoaMiddlewareOptions) {
+  const clientConfig = options.client.getConfig();
   const {
     client,
     mode = 'async',
     includeHeaders = true,
     excludePaths = DEFAULT_EXCLUDE_PATHS,
     identityHeader = 'X-User-ID',
+    checkBlocklist = true,
+    environmentId = clientConfig.environmentId,
   } = options;
 
   return async (ctx: Context, next: Next) => {
@@ -34,7 +39,7 @@ export function createKoaMiddleware(options: KoaMiddlewareOptions) {
 
     // Check if IP is blocked (fail-fast)
     const clientIp = getClientIp(ctx, client.getConfig().trustedProxies);
-    if (clientIp && clientIp !== 'unknown') {
+    if (checkBlocklist && clientIp && clientIp !== 'unknown') {
       try {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
@@ -63,7 +68,11 @@ export function createKoaMiddleware(options: KoaMiddlewareOptions) {
 
     try {
       if (mode === 'sync') {
-        const event = await client.ingest(payload, { source: 'middleware-koa-sync' });
+        const event = await client.ingest(payload, { 
+          source: 'middleware-koa-sync',
+          client_ip: clientIp,
+          env_id: environmentId,
+        });
         
         // Use signal from ingest response directly
         const signal = event.verdict || event.signal || 'ALLOW';
@@ -81,7 +90,11 @@ export function createKoaMiddleware(options: KoaMiddlewareOptions) {
           return;
         }
       } else {
-        client.queueEvent(payload, { source: 'middleware-koa-async' });
+        client.queueEvent(payload, { 
+          source: 'middleware-koa-async',
+          client_ip: clientIp,
+          env_id: environmentId,
+        });
       }
     } catch (error) {
       console.error('[Argos] Error processing request:', error);

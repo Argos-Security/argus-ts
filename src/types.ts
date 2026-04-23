@@ -25,12 +25,16 @@ export interface ArgosOptions {
   circuitBreakerTimeout?: number;
   /** Event queue size (default: 1000) */
   queueSize?: number;
+  /** Auto-flush interval in ms (default: 5000). Set to 0 to disable. */
+  flushInterval?: number;
   /** Automatically block IP when ingest returns BLOCK verdict (default: false) */
   autoBlockOnBlock?: boolean;
   /** TTL in ms for auto-blocked IPs (default: 3600000 = 1 hour) */
   autoBlockTTL?: number;
   /** Trusted proxies CIDR ranges for IP extraction */
   trustedProxies?: string[];
+  /** Environment ID for auto-block functionality */
+  environmentId?: string;
 }
 
 export interface ArgosConfig extends Required<ArgosOptions> { }

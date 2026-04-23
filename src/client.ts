@@ -50,6 +50,8 @@ export class ArgosClient {
   private circuitOpen = false;
   private eventQueue: Array<{ payload: Record<string, unknown>; metadata?: Record<string, string> }> = [];
   private queueLock = false;
+  private flushTimer?: NodeJS.Timeout;
+  private readonly DEFAULT_FLUSH_INTERVAL = 5000;
 
   constructor(options: ArgosOptions) {
     this.config = {
@@ -67,7 +69,30 @@ export class ArgosClient {
       autoBlockOnBlock: options.autoBlockOnBlock ?? false,
       autoBlockTTL: options.autoBlockTTL ?? 3600000,
       trustedProxies: options.trustedProxies ?? [],
+      environmentId: options.environmentId ?? '',
     };
+
+    if (this.config.queueSize > 0) {
+      this.startAutoFlush(options.flushInterval ?? this.DEFAULT_FLUSH_INTERVAL);
+    }
+  }
+
+  private startAutoFlush(interval: number): void {
+    this.flushTimer = setInterval(async () => {
+      try {
+        await this.flushQueue();
+      } catch (error) {
+        console.error('[Argos] Auto-flush error:', error);
+      }
+    }, interval);
+  }
+
+  public close(): void {
+    if (this.flushTimer) {
+      clearInterval(this.flushTimer);
+      this.flushTimer = undefined;
+    }
+    this.eventQueue = [];
   }
 
   public getConfig(): Required<ArgosConfig> {

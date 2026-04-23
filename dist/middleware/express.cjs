@@ -1,4 +1,3 @@
-"use strict";
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -101,14 +100,15 @@ function createExpressMiddleware(client, options = {}) {
     includeHeaders = true,
     includeBody = false,
     excludePaths = DEFAULT_EXCLUDE_PATHS,
-    identityHeader = "X-User-ID"
+    identityHeader = "X-User-ID",
+    checkBlocklist = true
   } = options;
   return async (req, res, next) => {
     if (excludePaths.some((path) => req.path.startsWith(path))) {
       return next();
     }
     const clientIp = getClientIp(req, client.getConfig().trustedProxies);
-    if (clientIp && clientIp !== "unknown") {
+    if (checkBlocklist && clientIp && clientIp !== "unknown") {
       try {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
@@ -123,6 +123,10 @@ function createExpressMiddleware(client, options = {}) {
         console.error("[Argos] Error checking blocklist:", error);
       }
     }
+    let requestBody = null;
+    if (includeBody && req.body) {
+      requestBody = typeof req.body === "string" ? req.body : JSON.stringify(req.body);
+    }
     const payload = {
       event_type: req.method.toLowerCase(),
       path: req.path,
@@ -133,8 +137,8 @@ function createExpressMiddleware(client, options = {}) {
     if (includeHeaders) {
       payload.headers = req.headers;
     }
-    if (includeBody && req.body) {
-      payload.body = req.body;
+    if (requestBody) {
+      payload.body = requestBody;
     }
     try {
       if (mode === "sync") {
@@ -151,15 +155,18 @@ function createExpressMiddleware(client, options = {}) {
           });
         }
       } else {
-        client.queueEvent(payload, { source: "middleware-express-async" });
+        client.ingest(payload, { source: "middleware-express-async" }).catch((err) => {
+          console.error("[Argos] Async ingest error:", err);
+        });
       }
     } catch (error) {
       console.error("[Argos] Error processing request:", error);
     }
     const originalJson = res.json.bind(res);
     res.json = (body) => {
-      res.setHeader("X-Argos-Verdict", mode === "sync" ? req.argosDecision?.verdict || "allow" : "allow");
-      res.setHeader("X-Argos-Reason", mode === "sync" ? req.argosDecision?.reason || "sync_complete" : "async_pending");
+      var _a, _b;
+      res.setHeader("X-Argos-Verdict", mode === "sync" ? ((_a = req.argosDecision) == null ? void 0 : _a.verdict) || "allow" : "allow");
+      res.setHeader("X-Argos-Reason", mode === "sync" ? ((_b = req.argosDecision) == null ? void 0 : _b.reason) || "sync_complete" : "async_pending");
       return originalJson(body);
     };
     next();
@@ -187,4 +194,3 @@ function getUserId(req, header) {
 0 && (module.exports = {
   createExpressMiddleware
 });
-//# sourceMappingURL=express.cjs.map

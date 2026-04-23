@@ -14,6 +14,7 @@ export interface NextMiddlewareOptions {
   client: ArgosClient;
   mode?: 'sync' | 'async';
   excludePaths?: string[];
+  environmentId?: string;
 }
 
 const DEFAULT_EXCLUDE_PATHS = ['/_next', '/static', '/api/_health', '/favicon.ico'];
@@ -34,10 +35,12 @@ const DEFAULT_EXCLUDE_PATHS = ['/_next', '/static', '/api/_health', '/favicon.ic
  * });
  */
 export function createNextMiddleware(options: NextMiddlewareOptions) {
+  const clientConfig = options.client.getConfig();
   const {
     client,
     mode = 'async',
     excludePaths = DEFAULT_EXCLUDE_PATHS,
+    environmentId = clientConfig.environmentId,
   } = options;
 
   return async (request: NextRequest) => {
@@ -76,7 +79,11 @@ export function createNextMiddleware(options: NextMiddlewareOptions) {
 
     try {
       if (mode === 'sync') {
-        const event = await client.ingest(payload, { source: 'middleware-next-sync' });
+        const event = await client.ingest(payload, { 
+          source: 'middleware-next-sync',
+          client_ip: clientIp,
+          env_id: environmentId,
+        });
         
         // Use signal from ingest response directly
         const signal = event.verdict || event.signal || 'ALLOW';
@@ -92,7 +99,11 @@ export function createNextMiddleware(options: NextMiddlewareOptions) {
           );
         }
       } else {
-        client.queueEvent(payload, { source: 'middleware-next-async' });
+        client.queueEvent(payload, { 
+          source: 'middleware-next-async',
+          client_ip: clientIp,
+          env_id: environmentId,
+        });
       }
     } catch (error) {
       console.error('[Argos] Error processing request:', error);

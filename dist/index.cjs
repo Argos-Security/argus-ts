@@ -1,4 +1,3 @@
-"use strict";
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -28,8 +27,8 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
 // src/index.ts
-var src_exports = {};
-__export(src_exports, {
+var index_exports = {};
+__export(index_exports, {
   ArgosAPIError: () => ArgosAPIError,
   ArgosAuthenticationError: () => ArgosAuthenticationError,
   ArgosCircuitOpenError: () => ArgosCircuitOpenError,
@@ -43,13 +42,12 @@ __export(src_exports, {
   createClient: () => createClient,
   createExpressMiddleware: () => createExpressMiddleware,
   createKoaMiddleware: () => createKoaMiddleware,
-  createNextMiddleware: () => createNextMiddleware,
   isAllowed: () => isAllowed,
   isBlocked: () => isBlocked,
   isPending: () => isPending,
   version: () => version
 });
-module.exports = __toCommonJS(src_exports);
+module.exports = __toCommonJS(index_exports);
 
 // src/types.ts
 var ArgosError = class extends Error {
@@ -59,6 +57,8 @@ var ArgosError = class extends Error {
   }
 };
 var ArgosAPIError = class extends ArgosError {
+  statusCode;
+  response;
   constructor(message, statusCode, response) {
     super(message);
     this.name = "ArgosAPIError";
@@ -73,6 +73,7 @@ var ArgosAuthenticationError = class extends ArgosAPIError {
   }
 };
 var ArgosRateLimitError = class extends ArgosAPIError {
+  retryAfter;
   constructor(message, statusCode, response, retryAfter) {
     super(message, statusCode, response);
     this.name = "ArgosRateLimitError";
@@ -117,12 +118,15 @@ var DEFAULT_CIRCUIT_BREAKER_THRESHOLD = 5;
 var DEFAULT_CIRCUIT_BREAKER_TIMEOUT = 6e4;
 var DEFAULT_QUEUE_SIZE = 1e3;
 var ArgosClient = class {
+  config;
+  failureCount = 0;
+  lastFailureTime = 0;
+  circuitOpen = false;
+  eventQueue = [];
+  queueLock = false;
+  flushTimer;
+  DEFAULT_FLUSH_INTERVAL = 5e3;
   constructor(options) {
-    this.failureCount = 0;
-    this.lastFailureTime = 0;
-    this.circuitOpen = false;
-    this.eventQueue = [];
-    this.queueLock = false;
     this.config = {
       apiKey: options.apiKey,
       baseURL: options.baseURL ?? DEFAULT_BASE_URL,
@@ -139,6 +143,25 @@ var ArgosClient = class {
       autoBlockTTL: options.autoBlockTTL ?? 36e5,
       trustedProxies: options.trustedProxies ?? []
     };
+    if (this.config.queueSize > 0) {
+      this.startAutoFlush(options.flushInterval ?? this.DEFAULT_FLUSH_INTERVAL);
+    }
+  }
+  startAutoFlush(interval) {
+    this.flushTimer = setInterval(async () => {
+      try {
+        await this.flushQueue();
+      } catch (error) {
+        console.error("[Argos] Auto-flush error:", error);
+      }
+    }, interval);
+  }
+  close() {
+    if (this.flushTimer) {
+      clearInterval(this.flushTimer);
+      this.flushTimer = void 0;
+    }
+    this.eventQueue = [];
   }
   getConfig() {
     return this.config;
@@ -278,7 +301,7 @@ var ArgosClient = class {
     response.id = response.event_id || response.id || response.ID || "unknown";
     if (this.config.autoBlockOnBlock) {
       const verdict = (response.verdict || response.signal || "").toUpperCase();
-      if (verdict === "BLOCK" && metadata?.client_ip && metadata?.env_id) {
+      if (verdict === "BLOCK" && (metadata == null ? void 0 : metadata.client_ip) && (metadata == null ? void 0 : metadata.env_id)) {
         try {
           await this.blockIP(metadata.client_ip, metadata.env_id, "auto_blocked: ML verdict");
           console.log(`[Argos] Auto-blocked IP ${metadata.client_ip} after BLOCK verdict`);
@@ -538,14 +561,15 @@ function createExpressMiddleware(client, options = {}) {
     includeHeaders = true,
     includeBody = false,
     excludePaths = DEFAULT_EXCLUDE_PATHS,
-    identityHeader = "X-User-ID"
+    identityHeader = "X-User-ID",
+    checkBlocklist = true
   } = options;
   return async (req, res, next) => {
     if (excludePaths.some((path) => req.path.startsWith(path))) {
       return next();
     }
     const clientIp = getClientIp(req, client.getConfig().trustedProxies);
-    if (clientIp && clientIp !== "unknown") {
+    if (checkBlocklist && clientIp && clientIp !== "unknown") {
       try {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
@@ -560,6 +584,10 @@ function createExpressMiddleware(client, options = {}) {
         console.error("[Argos] Error checking blocklist:", error);
       }
     }
+    let requestBody = null;
+    if (includeBody && req.body) {
+      requestBody = typeof req.body === "string" ? req.body : JSON.stringify(req.body);
+    }
     const payload = {
       event_type: req.method.toLowerCase(),
       path: req.path,
@@ -570,8 +598,8 @@ function createExpressMiddleware(client, options = {}) {
     if (includeHeaders) {
       payload.headers = req.headers;
     }
-    if (includeBody && req.body) {
-      payload.body = req.body;
+    if (requestBody) {
+      payload.body = requestBody;
     }
     try {
       if (mode === "sync") {
@@ -588,15 +616,18 @@ function createExpressMiddleware(client, options = {}) {
           });
         }
       } else {
-        client.queueEvent(payload, { source: "middleware-express-async" });
+        client.ingest(payload, { source: "middleware-express-async" }).catch((err) => {
+          console.error("[Argos] Async ingest error:", err);
+        });
       }
     } catch (error) {
       console.error("[Argos] Error processing request:", error);
     }
     const originalJson = res.json.bind(res);
     res.json = (body) => {
-      res.setHeader("X-Argos-Verdict", mode === "sync" ? req.argosDecision?.verdict || "allow" : "allow");
-      res.setHeader("X-Argos-Reason", mode === "sync" ? req.argosDecision?.reason || "sync_complete" : "async_pending");
+      var _a, _b;
+      res.setHeader("X-Argos-Verdict", mode === "sync" ? ((_a = req.argosDecision) == null ? void 0 : _a.verdict) || "allow" : "allow");
+      res.setHeader("X-Argos-Reason", mode === "sync" ? ((_b = req.argosDecision) == null ? void 0 : _b.reason) || "sync_complete" : "async_pending");
       return originalJson(body);
     };
     next();
@@ -681,8 +712,8 @@ var createFastifyMiddleware = async (fastify, options) => {
   });
   fastify.addHook("onSend", async (request, reply) => {
     const decision = request.argosDecision;
-    reply.header("X-Argos-Verdict", decision?.verdict || "allow");
-    reply.header("X-Argos-Reason", decision?.reason || (mode === "async" ? "async_pending" : "sync_complete"));
+    reply.header("X-Argos-Verdict", (decision == null ? void 0 : decision.verdict) || "allow");
+    reply.header("X-Argos-Reason", (decision == null ? void 0 : decision.reason) || (mode === "async" ? "async_pending" : "sync_complete"));
   });
 };
 function getClientIp2(request, trustedProxies) {
@@ -760,8 +791,8 @@ function createKoaMiddleware(options) {
     }
     await next();
     const decision = ctx.argosDecision;
-    ctx.set("X-Argos-Verdict", decision?.verdict || "allow");
-    ctx.set("X-Argos-Reason", decision?.reason || (mode === "async" ? "async_pending" : "sync_complete"));
+    ctx.set("X-Argos-Verdict", (decision == null ? void 0 : decision.verdict) || "allow");
+    ctx.set("X-Argos-Reason", (decision == null ? void 0 : decision.reason) || (mode === "async" ? "async_pending" : "sync_complete"));
   };
 }
 function getClientIp3(ctx, trustedProxies) {
@@ -776,85 +807,6 @@ function getClientIp3(ctx, trustedProxies) {
 function getUserId3(ctx, header) {
   const userId = ctx.headers[header.toLowerCase()];
   if (userId) return userId;
-  return void 0;
-}
-
-// src/middleware/next.ts
-var import_server = require("next/server");
-var DEFAULT_EXCLUDE_PATHS4 = ["/_next", "/static", "/api/_health", "/favicon.ico"];
-function createNextMiddleware(options) {
-  const {
-    client,
-    mode = "async",
-    excludePaths = DEFAULT_EXCLUDE_PATHS4
-  } = options;
-  return async (request) => {
-    if (excludePaths.some((path) => request.nextUrl.pathname.startsWith(path))) {
-      return import_server.NextResponse.next();
-    }
-    const clientIp = getClientIp4(request, client.getConfig().trustedProxies);
-    if (clientIp && clientIp !== "unknown") {
-      try {
-        const result = await client.isBlocked(clientIp);
-        if (result.blocked) {
-          const response2 = import_server.NextResponse.json(
-            { error: "blocked", reason: "IP blocked by Argos: " + result.reason },
-            { status: 403 }
-          );
-          response2.headers.set("X-Argos-Verdict", "block");
-          response2.headers.set("X-Argos-Reason", "ip_blocked:" + result.reason);
-          return response2;
-        }
-      } catch (error) {
-        console.error("[Argos] Error checking blocklist:", error);
-      }
-    }
-    const payload = {
-      event_type: request.method.toLowerCase(),
-      path: request.nextUrl.pathname,
-      user_id: getUserId4(request) || "anonymous",
-      ip_address: clientIp,
-      status: "success",
-      headers: Object.fromEntries(request.headers.entries())
-    };
-    try {
-      if (mode === "sync") {
-        const event = await client.ingest(payload, { source: "middleware-next-sync" });
-        const signal = event.verdict || event.signal || "ALLOW";
-        const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
-        const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
-        if (verdict === "block") {
-          return import_server.NextResponse.json(
-            { error: "blocked", reason },
-            { status: 403 }
-          );
-        }
-      } else {
-        client.queueEvent(payload, { source: "middleware-next-async" });
-      }
-    } catch (error) {
-      console.error("[Argos] Error processing request:", error);
-    }
-    const response = import_server.NextResponse.next();
-    response.headers.set("X-Argos-Verdict", "allow");
-    response.headers.set("X-Argos-Reason", mode === "async" ? "async_pending" : "sync_complete");
-    return response;
-  };
-}
-function getClientIp4(request, trustedProxies) {
-  const directIp = request.ip || "unknown";
-  return extractClientIp(
-    directIp,
-    request.headers.get("x-forwarded-for") || void 0,
-    request.headers.get("x-real-ip") || void 0,
-    trustedProxies
-  );
-}
-function getUserId4(request) {
-  for (const header of ["x-user-id", "x-auth-user-id", "x-user-id"]) {
-    const value = request.headers.get(header);
-    if (value) return value;
-  }
   return void 0;
 }
 
@@ -875,10 +827,8 @@ var version = "1.0.0";
   createClient,
   createExpressMiddleware,
   createKoaMiddleware,
-  createNextMiddleware,
   isAllowed,
   isBlocked,
   isPending,
   version
 });
-//# sourceMappingURL=index.cjs.map

@@ -54,7 +54,11 @@ export {
   ProxySecurityResult,
 } from './types';
 
-export * from './middleware';
+export { createExpressMiddleware, ExpressMiddlewareOptions } from './middleware/express';
+export { createFastifyMiddleware as argusFastify, FastifyMiddlewareOptions } from './middleware/fastify';
+export { createKoaMiddleware, KoaMiddlewareOptions } from './middleware/koa';
+// export { createNextMiddleware, NextMiddlewareOptions } from './middleware/next';
+// Skip Next.js export to avoid peer dependency issues when not installed
 
 export const version = '1.0.0';
 

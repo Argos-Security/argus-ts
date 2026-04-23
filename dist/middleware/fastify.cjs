@@ -1,4 +1,3 @@
-"use strict";
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -153,8 +152,8 @@ var createFastifyMiddleware = async (fastify, options) => {
   });
   fastify.addHook("onSend", async (request, reply) => {
     const decision = request.argosDecision;
-    reply.header("X-Argos-Verdict", decision?.verdict || "allow");
-    reply.header("X-Argos-Reason", decision?.reason || (mode === "async" ? "async_pending" : "sync_complete"));
+    reply.header("X-Argos-Verdict", (decision == null ? void 0 : decision.verdict) || "allow");
+    reply.header("X-Argos-Reason", (decision == null ? void 0 : decision.reason) || (mode === "async" ? "async_pending" : "sync_complete"));
   });
 };
 function getClientIp(request, trustedProxies) {
@@ -175,4 +174,3 @@ function getUserId(request, header) {
 0 && (module.exports = {
   createFastifyMiddleware
 });
-//# sourceMappingURL=fastify.cjs.map

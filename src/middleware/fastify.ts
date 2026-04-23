@@ -13,6 +13,8 @@ export interface FastifyMiddlewareOptions {
   includeHeaders?: boolean;
   excludePaths?: string[];
   identityHeader?: string;
+  checkBlocklist?: boolean;
+  environmentId?: string;
 }
 
 const DEFAULT_EXCLUDE_PATHS = ['/health', '/metrics', '/_health'];
@@ -21,12 +23,15 @@ export const createFastifyMiddleware: FastifyPluginCallback<FastifyMiddlewareOpt
   fastify,
   options
 ) => {
+  const clientConfig = options.client.getConfig();
   const {
     client,
     mode = 'async',
     includeHeaders = true,
     excludePaths = DEFAULT_EXCLUDE_PATHS,
     identityHeader = 'X-User-ID',
+    checkBlocklist = true,
+    environmentId = clientConfig.environmentId,
   } = options;
 
   fastify.addHook('preHandler', async (request: FastifyRequest, reply: FastifyReply) => {
@@ -36,7 +41,7 @@ export const createFastifyMiddleware: FastifyPluginCallback<FastifyMiddlewareOpt
 
     // Check if IP is blocked (fail-fast)
     const clientIp = getClientIp(request, client.getConfig().trustedProxies);
-    if (clientIp && clientIp !== 'unknown') {
+    if (checkBlocklist && clientIp && clientIp !== 'unknown') {
       try {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
@@ -66,7 +71,11 @@ export const createFastifyMiddleware: FastifyPluginCallback<FastifyMiddlewareOpt
 
     try {
       if (mode === 'sync') {
-        const event = await client.ingest(payload, { source: 'middleware-fastify-sync' });
+        const event = await client.ingest(payload, { 
+          source: 'middleware-fastify-sync',
+          client_ip: clientIp,
+          env_id: environmentId,
+        });
         
         // Use signal from ingest response directly
         const signal = event.verdict || event.signal || 'ALLOW';
@@ -82,7 +91,11 @@ export const createFastifyMiddleware: FastifyPluginCallback<FastifyMiddlewareOpt
           return reply.status(403).send({ error: 'blocked', reason: reason });
         }
       } else {
-        client.queueEvent(payload, { source: 'middleware-fastify-async' });
+        client.queueEvent(payload, { 
+          source: 'middleware-fastify-async',
+          client_ip: clientIp,
+          env_id: environmentId,
+        });
       }
     } catch (error) {
       console.error('[Argos] Error processing request:', error);

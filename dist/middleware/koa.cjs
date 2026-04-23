@@ -1,4 +1,3 @@
-"use strict";
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -153,8 +152,8 @@ function createKoaMiddleware(options) {
     }
     await next();
     const decision = ctx.argosDecision;
-    ctx.set("X-Argos-Verdict", decision?.verdict || "allow");
-    ctx.set("X-Argos-Reason", decision?.reason || (mode === "async" ? "async_pending" : "sync_complete"));
+    ctx.set("X-Argos-Verdict", (decision == null ? void 0 : decision.verdict) || "allow");
+    ctx.set("X-Argos-Reason", (decision == null ? void 0 : decision.reason) || (mode === "async" ? "async_pending" : "sync_complete"));
   };
 }
 function getClientIp(ctx, trustedProxies) {
@@ -175,4 +174,3 @@ function getUserId(ctx, header) {
 0 && (module.exports = {
   createKoaMiddleware
 });
-//# sourceMappingURL=koa.cjs.map
