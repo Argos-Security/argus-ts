@@ -1,9 +1,9 @@
 /**
- * argos SDK - Express Middleware
+ * Argos SDK - Express Middleware
  */
 
 import { Request, Response, NextFunction, RequestHandler } from 'express';
-import { argosClient } from '../client';
+import { ArgosClient } from '../client';
 import { Decision } from '../types';
 import { extractClientIp } from '../utils/ip';
 
@@ -18,7 +18,7 @@ export interface ExpressMiddlewareOptions {
 const DEFAULT_EXCLUDE_PATHS = ['/health', '/metrics', '/_health'];
 
 export function createExpressMiddleware(
-  client: argosClient,
+  client: ArgosClient,
   options: ExpressMiddlewareOptions = {}
 ): RequestHandler {
   const {
@@ -41,15 +41,15 @@ export function createExpressMiddleware(
       try {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
-          res.setHeader('X-argos-Verdict', 'block');
-          res.setHeader('X-argos-Reason', 'ip_blocked:' + result.reason);
+          res.setHeader('X-Argos-Verdict', 'block');
+          res.setHeader('X-Argos-Reason', 'ip_blocked:' + result.reason);
           return res.status(403).json({
             error: 'blocked',
-            reason: 'IP blocked by argos: ' + result.reason,
+            reason: 'IP blocked by Argos: ' + result.reason,
           });
         }
       } catch (error) {
-        console.error('[argos] Error checking blocklist:', error);
+        console.error('[Argos] Error checking blocklist:', error);
       }
     }
 
@@ -84,7 +84,7 @@ export function createExpressMiddleware(
 
         // Add decision to request
         const decision: Decision = { verdict, reason };
-        (req as Request & { argusDecision?: Decision }).argusDecision = decision;
+        (req as Request & { argosDecision?: Decision }).argosDecision = decision;
 
         if (verdict === 'block') {
           return res.status(403).json({
@@ -97,17 +97,17 @@ export function createExpressMiddleware(
         client.queueEvent(payload, { source: 'middleware-express-async' });
       }
     } catch (error) {
-      console.error('[argos] Error processing request:', error);
+      console.error('[Argos] Error processing request:', error);
     }
 
     // Add response headers
     const originalJson = res.json.bind(res);
     res.json = (body: unknown) => {
-      res.setHeader('X-argos-Verdict', mode === 'sync' ? 
-        ((req as Request & { argusDecision?: Decision }).argusDecision?.verdict || 'allow') : 
+      res.setHeader('X-Argos-Verdict', mode === 'sync' ? 
+        ((req as Request & { argosDecision?: Decision }).argosDecision?.verdict || 'allow') : 
         'allow');
-      res.setHeader('X-argos-Reason', mode === 'sync' ? 
-        ((req as Request & { argusDecision?: Decision }).argusDecision?.reason || 'sync_complete') : 
+      res.setHeader('X-Argos-Reason', mode === 'sync' ? 
+        ((req as Request & { argosDecision?: Decision }).argosDecision?.reason || 'sync_complete') : 
         'async_pending');
       return originalJson(body);
     };

@@ -1,7 +1,7 @@
 /**
- * argos Security SDK
+ * Argos Security SDK
  * 
- * A production-grade TypeScript/JavaScript SDK for argos security services.
+ * A production-grade TypeScript/JavaScript SDK for Argos security services.
  * 
  * Features:
  * - Production Ready: Circuit breaker, retry with exponential backoff
@@ -10,11 +10,11 @@
  * - Full TypeScript support
  * 
  * @example
- * import { createClient } from 'argus-sdk';
+ * import { createClient } from '@argos.dev/sdk';
  * 
  * const client = createClient({
- *   apiKey: 'argus_env_...',
- *   baseURL: 'https://argos-api.tachynoix.net'
+ *   apiKey: 'argos_env_...',
+ *   baseURL: 'https://api.your-argos-deployment.com'
  * });
  * 
  * // Ingest event
@@ -31,20 +31,21 @@
  * }
  */
 
-export { argosClient, createClient } from './client';
+export { ArgosClient, createClient } from './client';
 export {
-  argosOptions,
+  ArgosOptions,
+  ArgosConfig,
   Event,
   Decision,
   Investigation,
   Session,
-  argosError,
-  argosAPIError,
-  argosAuthenticationError,
-  argosRateLimitError,
-  argosTimeoutError,
-  argosCircuitOpenError,
-  argosValidationError,
+  ArgosError,
+  ArgosAPIError,
+  ArgosAuthenticationError,
+  ArgosRateLimitError,
+  ArgosTimeoutError,
+  ArgosCircuitOpenError,
+  ArgosValidationError,
   isAllowed,
   isBlocked,
   isPending,
@@ -56,3 +57,6 @@ export {
 export * from './middleware';
 
 export const version = '1.0.0';
+
+// Legacy aliases
+export { argosClient } from './client';

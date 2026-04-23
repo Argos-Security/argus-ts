@@ -1,11 +1,11 @@
 /**
- * argos Security SDK - Types
+ * Argos Security SDK - Types
  */
 
-export interface argosOptions {
-  /** Your argos API key */
+export interface ArgosOptions {
+  /** Your Argos API key */
   apiKey: string;
-  /** Base URL of the argos API (default: http://localhost:7656) */
+  /** Base URL of the Argos API (default: https://argos-api.tachynoix.net) */
   baseURL?: string;
   /** Request timeout in ms (default: 30000) */
   timeout?: number;
@@ -33,9 +33,9 @@ export interface argosOptions {
   trustedProxies?: string[];
 }
 
-export interface argosConfig extends Required<argosOptions> { }
+export interface ArgosConfig extends Required<ArgosOptions> { }
 
-/** Event response from argos API */
+/** Event response from Argos API */
 export interface Event {
   id?: string;
   event_id?: string;
@@ -52,13 +52,13 @@ export interface Event {
   anomaly_score?: number;
 }
 
-/** Decision/verdict from argos API */
+/** Decision/verdict from Argos API */
 export interface Decision {
   verdict: 'Allow' | 'Block' | 'Pending' | 'allow' | 'block' | 'pending';
   reason?: string;
 }
 
-/** Investigation from argos API */
+/** Investigation from Argos API */
 export interface Investigation {
   id: string;
   event_id: string;
@@ -67,7 +67,7 @@ export interface Investigation {
   findings?: Record<string, unknown>;
 }
 
-/** Session from argos API */
+/** Session from Argos API */
 export interface Session {
   id: string;
   identity_id: string;
@@ -88,58 +88,58 @@ export interface BlockStatus {
   block_reason: string;
 }
 
-export class argosError extends Error {
+export class ArgosError extends Error {
   constructor(message: string) {
     super(message);
-    this.name = 'argosError';
+    this.name = 'ArgosError';
   }
 }
 
-export class argosAPIError extends argosError {
+export class ArgosAPIError extends ArgosError {
   statusCode: number;
   response: string;
   constructor(message: string, statusCode: number, response: string) {
     super(message);
-    this.name = 'argosAPIError';
+    this.name = 'ArgosAPIError';
     this.statusCode = statusCode;
     this.response = response;
   }
 }
 
-export class argosAuthenticationError extends argosAPIError {
+export class ArgosAuthenticationError extends ArgosAPIError {
   constructor(message: string, statusCode: number, response: string) {
     super(message, statusCode, response);
-    this.name = 'argosAuthenticationError';
+    this.name = 'ArgosAuthenticationError';
   }
 }
 
-export class argosRateLimitError extends argosAPIError {
+export class ArgosRateLimitError extends ArgosAPIError {
   retryAfter: number;
   constructor(message: string, statusCode: number, response: string, retryAfter: number) {
     super(message, statusCode, response);
-    this.name = 'argosRateLimitError';
+    this.name = 'ArgosRateLimitError';
     this.retryAfter = retryAfter;
   }
 }
 
-export class argosTimeoutError extends argosError {
+export class ArgosTimeoutError extends ArgosError {
   constructor(message: string) {
     super(message);
-    this.name = 'argosTimeoutError';
+    this.name = 'ArgosTimeoutError';
   }
 }
 
-export class argosCircuitOpenError extends argosError {
+export class ArgosCircuitOpenError extends ArgosError {
   constructor(message: string) {
     super(message);
-    this.name = 'argosCircuitOpenError';
+    this.name = 'ArgosCircuitOpenError';
   }
 }
 
-export class argosValidationError extends argosError {
+export class ArgosValidationError extends ArgosError {
   constructor(message: string) {
     super(message);
-    this.name = 'argosValidationError';
+    this.name = 'ArgosValidationError';
   }
 }
 
@@ -173,7 +173,7 @@ export interface ProxyResponse {
   status: number;
   headers: Record<string, string>;
   body: unknown;
-  argus: ProxySecurityResult;
+  argos: ProxySecurityResult;
 }
 
 /** Blocklist entry from API */

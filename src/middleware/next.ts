@@ -1,17 +1,17 @@
 /**
- * argos SDK - Next.js Middleware
+ * Argos SDK - Next.js Middleware
  * 
  * Note: Next.js middleware runs on Edge Runtime with limitations.
  * Use this for request-level security checks.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { argosClient } from '../client';
+import { ArgosClient } from '../client';
 import { Decision } from '../types';
 import { extractClientIp } from '../utils/ip';
 
 export interface NextMiddlewareOptions {
-  client: argosClient;
+  client: ArgosClient;
   mode?: 'sync' | 'async';
   excludePaths?: string[];
 }
@@ -23,10 +23,10 @@ const DEFAULT_EXCLUDE_PATHS = ['/_next', '/static', '/api/_health', '/favicon.ic
  * 
  * @example
  * // middleware.ts
- * import { createNextMiddleware } from 'argus-sdk';
- * import { createClient } from 'argus-sdk';
+ * import { createNextMiddleware } from '@argos.dev/sdk';
+ * import { createClient } from '@argos.dev/sdk';
  * 
- * const client = createClient({ apiKey: process.env.JIDAR_API_KEY! });
+ * const client = createClient({ apiKey: process.env.ARGOS_API_KEY! });
  * 
  * export default createNextMiddleware({
  *   client,
@@ -53,15 +53,15 @@ export function createNextMiddleware(options: NextMiddlewareOptions) {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
           const response = NextResponse.json(
-            { error: 'blocked', reason: 'IP blocked by argos: ' + result.reason },
+            { error: 'blocked', reason: 'IP blocked by Argos: ' + result.reason },
             { status: 403 }
           );
-          response.headers.set('X-argos-Verdict', 'block');
-          response.headers.set('X-argos-Reason', 'ip_blocked:' + result.reason);
+          response.headers.set('X-Argos-Verdict', 'block');
+          response.headers.set('X-Argos-Reason', 'ip_blocked:' + result.reason);
           return response;
         }
       } catch (error) {
-        console.error('[argos] Error checking blocklist:', error);
+        console.error('[Argos] Error checking blocklist:', error);
       }
     }
 
@@ -95,12 +95,12 @@ export function createNextMiddleware(options: NextMiddlewareOptions) {
         client.queueEvent(payload, { source: 'middleware-next-async' });
       }
     } catch (error) {
-      console.error('[argos] Error processing request:', error);
+      console.error('[Argos] Error processing request:', error);
     }
 
     const response = NextResponse.next();
-    response.headers.set('X-argos-Verdict', 'allow');
-    response.headers.set('X-argos-Reason', mode === 'async' ? 'async_pending' : 'sync_complete');
+    response.headers.set('X-Argos-Verdict', 'allow');
+    response.headers.set('X-Argos-Reason', mode === 'async' ? 'async_pending' : 'sync_complete');
     
     return response;
   };

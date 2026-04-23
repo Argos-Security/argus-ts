@@ -1,7 +1,7 @@
 /**
- * argos Security SDK - Core Client
+ * Argos Security SDK - Core Client
  * 
- * Production-ready TypeScript client for argos security API.
+ * Production-ready TypeScript client for Argos security API.
  * Features:
  * - Retry with exponential backoff and jitter
  * - Circuit breaker pattern
@@ -10,19 +10,19 @@
  */
 
 import {
-  argosConfig,
-  argosOptions,
+  ArgosConfig,
+  ArgosOptions,
   Event,
   Decision,
   Investigation,
   Session,
-  argosError,
-  argosAPIError,
-  argosAuthenticationError,
-  argosRateLimitError,
-  argosTimeoutError,
-  argosCircuitOpenError,
-  argosValidationError,
+  ArgosError,
+  ArgosAPIError,
+  ArgosAuthenticationError,
+  ArgosRateLimitError,
+  ArgosTimeoutError,
+  ArgosCircuitOpenError,
+  ArgosValidationError,
   BlockStatus,
   ProxyOptions,
   ProxyResponse,
@@ -43,15 +43,15 @@ export interface RequestOptions {
   signal?: AbortSignal;
 }
 
-export class argosClient {
-  private readonly config: Required<argosConfig>;
+export class ArgosClient {
+  private readonly config: Required<ArgosConfig>;
   private failureCount = 0;
   private lastFailureTime = 0;
   private circuitOpen = false;
   private eventQueue: Array<{ payload: Record<string, unknown>; metadata?: Record<string, string> }> = [];
   private queueLock = false;
 
-  constructor(options: argosOptions) {
+  constructor(options: ArgosOptions) {
     this.config = {
       apiKey: options.apiKey,
       baseURL: options.baseURL ?? DEFAULT_BASE_URL,
@@ -70,7 +70,7 @@ export class argosClient {
     };
   }
 
-  public getConfig(): Required<argosConfig> {
+  public getConfig(): Required<ArgosConfig> {
     return this.config;
   }
 
@@ -78,7 +78,7 @@ export class argosClient {
     return {
       'Content-Type': 'application/json',
       'X-API-Key': this.config.apiKey,
-      'User-Agent': 'argos-SDK/1.0.0',
+      'User-Agent': 'Argos-SDK/1.0.0',
     };
   }
 
@@ -88,7 +88,7 @@ export class argosClient {
     if (this.lastFailureTime) {
       const elapsed = Date.now() - this.lastFailureTime;
       if (elapsed > this.config.circuitBreakerTimeout) {
-        console.log('[argos] Circuit breaker: attempting reset');
+        console.log('[Argos] Circuit breaker: attempting reset');
         this.circuitOpen = false;
         this.failureCount = 0;
         return false;
@@ -104,7 +104,7 @@ export class argosClient {
 
     if (this.failureCount >= this.config.circuitBreakerThreshold) {
       this.circuitOpen = true;
-      console.warn(`[argos] Circuit breaker opened after ${this.failureCount} failures`);
+      console.warn(`[Argos] Circuit breaker opened after ${this.failureCount} failures`);
     }
   }
 
@@ -138,10 +138,10 @@ export class argosClient {
     params?: Record<string, string>
   ): Promise<T> {
     if (this.isCircuitOpen()) {
-      throw new argosCircuitOpenError('Circuit breaker is open. Too many recent failures.');
+      throw new ArgosCircuitOpenError('Circuit breaker is open. Too many recent failures.');
     }
 
-    let lastError: Error = new argosError('Unknown error');
+    let lastError: Error = new ArgosError('Unknown error');
     const url = new URL(endpoint, this.config.baseURL);
 
     if (params) {
@@ -175,31 +175,31 @@ export class argosClient {
         const errorText = await response.text();
 
         if (response.status === 401) {
-          throw new argosAuthenticationError('Invalid API key', response.status, errorText);
+          throw new ArgosAuthenticationError('Invalid API key', response.status, errorText);
         }
 
         if (response.status === 429) {
           const retryAfter = parseFloat(response.headers.get('Retry-After') || '60');
-          throw new argosRateLimitError('Rate limit exceeded', response.status, errorText, retryAfter);
+          throw new ArgosRateLimitError('Rate limit exceeded', response.status, errorText, retryAfter);
         }
 
         if (response.status >= 500) {
-          throw new argosAPIError(`Server error: ${response.status}`, response.status, errorText);
+          throw new ArgosAPIError(`Server error: ${response.status}`, response.status, errorText);
         }
 
-        throw new argosAPIError(`API error: ${response.status}`, response.status, errorText);
+        throw new ArgosAPIError(`API error: ${response.status}`, response.status, errorText);
 
       } catch (error) {
-        if (error instanceof argosError) {
+        if (error instanceof ArgosError) {
           throw error;
         }
 
         if (error instanceof Error) {
           if (error.name === 'TimeoutError' || error.message.includes('timeout')) {
-            lastError = new argosTimeoutError(`Request timeout: ${error.message}`);
+            lastError = new ArgosTimeoutError(`Request timeout: ${error.message}`);
             if (attempt < this.config.maxRetries) {
               const delay = this.calculateDelay(attempt + 1);
-              console.warn(`[argos] Request timeout, retrying in ${delay.toFixed(0)}ms`);
+              console.warn(`[Argos] Request timeout, retrying in ${delay.toFixed(0)}ms`);
               await this.sleep(delay);
             } else {
               this.recordFailure();
@@ -208,10 +208,10 @@ export class argosClient {
           }
 
           if (error.message.includes('Failed to fetch') || error.message.includes('NetworkError')) {
-            lastError = new argosError(`Connection error: ${error.message}`);
+            lastError = new ArgosError(`Connection error: ${error.message}`);
             if (attempt < this.config.maxRetries) {
               const delay = this.calculateDelay(attempt + 1);
-              console.warn(`[argos] Connection error, retrying in ${delay.toFixed(0)}ms`);
+              console.warn(`[Argos] Connection error, retrying in ${delay.toFixed(0)}ms`);
               await this.sleep(delay);
             } else {
               this.recordFailure();
@@ -220,7 +220,7 @@ export class argosClient {
           }
         }
 
-        lastError = new argosError(`Unexpected error: ${error instanceof Error ? error.message : String(error)}`);
+        lastError = new ArgosError(`Unexpected error: ${error instanceof Error ? error.message : String(error)}`);
         this.recordFailure();
         throw lastError;
       }
@@ -234,7 +234,7 @@ export class argosClient {
   }
 
   /**
-   * Ingest a single event to the argos API.
+   * Ingest a single event to the Argos API.
    */
   async ingest(
     payload: Record<string, unknown>,
@@ -255,9 +255,9 @@ export class argosClient {
       if (verdict === 'BLOCK' && metadata?.client_ip && metadata?.env_id) {
         try {
           await this.blockIP(metadata.client_ip, metadata.env_id, 'auto_blocked: ML verdict');
-          console.log(`[argos] Auto-blocked IP ${metadata.client_ip} after BLOCK verdict`);
+          console.log(`[Argos] Auto-blocked IP ${metadata.client_ip} after BLOCK verdict`);
         } catch (err) {
-          console.error(`[argos] Auto-block failed for IP ${metadata.client_ip}:`, err);
+          console.error(`[Argos] Auto-block failed for IP ${metadata.client_ip}:`, err);
         }
       }
     }
@@ -295,7 +295,7 @@ export class argosClient {
    */
   queueEvent(payload: Record<string, unknown>, metadata?: Record<string, string>): void {
     if (this.eventQueue.length >= this.config.queueSize) {
-      console.warn('[argos] Event queue full, dropping oldest event');
+      console.warn('[Argos] Event queue full, dropping oldest event');
       this.eventQueue.shift();
     }
 
@@ -324,7 +324,7 @@ export class argosClient {
   }
 
   /**
-   * Check the health of the argos API.
+   * Check the health of the Argos API.
    */
   async healthCheck(): Promise<Record<string, unknown>> {
     const response = await this.request<Record<string, unknown>>('GET', '/health');
@@ -332,7 +332,7 @@ export class argosClient {
   }
 
   /**
-   * Check if an IP is blocked in argos.
+   * Check if an IP is blocked in Argos.
    */
   async isBlocked(ip: string): Promise<{ blocked: boolean; reason: string }> {
     const response = await this.request<{ blocked: boolean; reason: string }>(
@@ -345,7 +345,7 @@ export class argosClient {
   }
 
   /**
-   * Check if a user_id is blocked in argos.
+   * Check if a user_id is blocked in Argos.
    */
   async isUserBlocked(userId: string): Promise<{ blocked: boolean; reason: string }> {
     const response = await this.request<{ blocked: boolean; reason: string }>(
@@ -447,7 +447,7 @@ export class argosClient {
   }
 
   /**
-   * Proxy a request to a third-party API through argos.
+   * Proxy a request to a third-party API through Argos.
    * Applies security checks (IP/user blocklist) before forwarding.
    */
   async proxy(options: ProxyOptions): Promise<ProxyResponse> {
@@ -471,8 +471,11 @@ export class argosClient {
 }
 
 /**
- * Create an argosClient with sensible defaults.
+ * Create an ArgosClient with sensible defaults.
  */
-export function createClient(options: argosOptions): argosClient {
-  return new argosClient(options);
+export function createClient(options: ArgosOptions): ArgosClient {
+  return new ArgosClient(options);
 }
+
+// Legacy alias
+export const argosClient = ArgosClient;

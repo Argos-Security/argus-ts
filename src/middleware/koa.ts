@@ -1,14 +1,14 @@
 /**
- * argos SDK - Koa Middleware
+ * Argos SDK - Koa Middleware
  */
 
 import { Context, Next } from 'koa';
-import { argosClient } from '../client';
+import { ArgosClient } from '../client';
 import { Decision } from '../types';
 import { extractClientIp } from '../utils/ip';
 
 export interface KoaMiddlewareOptions {
-  client: argosClient;
+  client: ArgosClient;
   mode?: 'sync' | 'async';
   includeHeaders?: boolean;
   excludePaths?: string[];
@@ -38,14 +38,14 @@ export function createKoaMiddleware(options: KoaMiddlewareOptions) {
       try {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
-          ctx.set('X-argos-Verdict', 'block');
-          ctx.set('X-argos-Reason', 'ip_blocked:' + result.reason);
+          ctx.set('X-Argos-Verdict', 'block');
+          ctx.set('X-Argos-Reason', 'ip_blocked:' + result.reason);
           ctx.status = 403;
-          ctx.body = { error: 'blocked', reason: 'IP blocked by argos: ' + result.reason };
+          ctx.body = { error: 'blocked', reason: 'IP blocked by Argos: ' + result.reason };
           return;
         }
       } catch (error) {
-        console.error('[argos] Error checking blocklist:', error);
+        console.error('[Argos] Error checking blocklist:', error);
       }
     }
 
@@ -73,7 +73,7 @@ export function createKoaMiddleware(options: KoaMiddlewareOptions) {
           : 'ingest_response';
         
         const decision: Decision = { verdict, reason };
-        (ctx as Context & { argusDecision?: Decision }).argusDecision = decision;
+        (ctx as Context & { argosDecision?: Decision }).argosDecision = decision;
 
         if (verdict === 'block') {
           ctx.status = 403;
@@ -84,15 +84,15 @@ export function createKoaMiddleware(options: KoaMiddlewareOptions) {
         client.queueEvent(payload, { source: 'middleware-koa-async' });
       }
     } catch (error) {
-      console.error('[argos] Error processing request:', error);
+      console.error('[Argos] Error processing request:', error);
     }
 
     await next();
 
     // Add response headers
-    const decision = (ctx as Context & { argusDecision?: Decision }).argusDecision;
-    ctx.set('X-argos-Verdict', decision?.verdict || 'allow');
-    ctx.set('X-argos-Reason', decision?.reason || (mode === 'async' ? 'async_pending' : 'sync_complete'));
+    const decision = (ctx as Context & { argosDecision?: Decision }).argosDecision;
+    ctx.set('X-Argos-Verdict', decision?.verdict || 'allow');
+    ctx.set('X-Argos-Reason', decision?.reason || (mode === 'async' ? 'async_pending' : 'sync_complete'));
   };
 }
 

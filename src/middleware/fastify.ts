@@ -1,14 +1,14 @@
 /**
- * argos SDK - Fastify Middleware
+ * Argos SDK - Fastify Middleware
  */
 
 import { FastifyRequest, FastifyReply, FastifyPluginCallback } from 'fastify';
-import { argosClient } from '../client';
+import { ArgosClient } from '../client';
 import { Decision } from '../types';
 import { extractClientIp } from '../utils/ip';
 
 export interface FastifyMiddlewareOptions {
-  client: argosClient;
+  client: ArgosClient;
   mode?: 'sync' | 'async';
   includeHeaders?: boolean;
   excludePaths?: string[];
@@ -17,7 +17,7 @@ export interface FastifyMiddlewareOptions {
 
 const DEFAULT_EXCLUDE_PATHS = ['/health', '/metrics', '/_health'];
 
-export const argusFastify: FastifyPluginCallback<FastifyMiddlewareOptions> = async (
+export const createFastifyMiddleware: FastifyPluginCallback<FastifyMiddlewareOptions> = async (
   fastify,
   options
 ) => {
@@ -40,15 +40,15 @@ export const argusFastify: FastifyPluginCallback<FastifyMiddlewareOptions> = asy
       try {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
-          reply.header('X-argos-Verdict', 'block');
-          reply.header('X-argos-Reason', 'ip_blocked:' + result.reason);
+          reply.header('X-Argos-Verdict', 'block');
+          reply.header('X-Argos-Reason', 'ip_blocked:' + result.reason);
           return reply.status(403).send({
             error: 'blocked',
-            reason: 'IP blocked by argos: ' + result.reason,
+            reason: 'IP blocked by Argos: ' + result.reason,
           });
         }
       } catch (error) {
-        console.error('[argos] Error checking blocklist:', error);
+        console.error('[Argos] Error checking blocklist:', error);
       }
     }
 
@@ -76,7 +76,7 @@ export const argusFastify: FastifyPluginCallback<FastifyMiddlewareOptions> = asy
           : 'ingest_response';
         
         const decision: Decision = { verdict, reason };
-        (request as Request & { argusDecision?: Decision }).argusDecision = decision;
+        (request as FastifyRequest & { argosDecision?: Decision }).argosDecision = decision;
 
         if (verdict === 'block') {
           return reply.status(403).send({ error: 'blocked', reason: reason });
@@ -85,14 +85,14 @@ export const argusFastify: FastifyPluginCallback<FastifyMiddlewareOptions> = asy
         client.queueEvent(payload, { source: 'middleware-fastify-async' });
       }
     } catch (error) {
-      console.error('[argos] Error processing request:', error);
+      console.error('[Argos] Error processing request:', error);
     }
   });
 
   fastify.addHook('onSend', async (request: FastifyRequest, reply: FastifyReply) => {
-    const decision = (request as Request & { argusDecision?: Decision }).argusDecision;
-    reply.header('X-argos-Verdict', decision?.verdict || 'allow');
-    reply.header('X-argos-Reason', decision?.reason || (mode === 'async' ? 'async_pending' : 'sync_complete'));
+    const decision = (request as FastifyRequest & { argosDecision?: Decision }).argosDecision;
+    reply.header('X-Argos-Verdict', decision?.verdict || 'allow');
+    reply.header('X-Argos-Reason', decision?.reason || (mode === 'async' ? 'async_pending' : 'sync_complete'));
   });
 };
 
@@ -110,8 +110,4 @@ function getUserId(request: FastifyRequest, header: string): string | undefined 
   const userId = request.headers[header.toLowerCase()];
   if (userId) return userId as string;
   return undefined;
-}
-
-interface Request {
-  argusDecision?: Decision;
 }
