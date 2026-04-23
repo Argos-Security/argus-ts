@@ -1,15 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { f as argosClient } from '../client-DXaAoTnA.cjs';
+import { c as ArgosClient } from '../client-DxKUPgUP.cjs';
 
 /**
- * argos SDK - Next.js Middleware
+ * Argos SDK - Next.js Middleware
  *
  * Note: Next.js middleware runs on Edge Runtime with limitations.
  * Use this for request-level security checks.
  */
 
 interface NextMiddlewareOptions {
-    client: argosClient;
+    client: ArgosClient;
     mode?: 'sync' | 'async';
     excludePaths?: string[];
 }
@@ -18,10 +18,10 @@ interface NextMiddlewareOptions {
  *
  * @example
  * // middleware.ts
- * import { createNextMiddleware } from 'argus-sdk';
- * import { createClient } from 'argus-sdk';
+ * import { createNextMiddleware } from '@argos.dev/sdk';
+ * import { createClient } from '@argos.dev/sdk';
  *
- * const client = createClient({ apiKey: process.env.JIDAR_API_KEY! });
+ * const client = createClient({ apiKey: process.env.ARGOS_API_KEY! });
  *
  * export default createNextMiddleware({
  *   client,

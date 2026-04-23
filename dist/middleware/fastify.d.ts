@@ -1,17 +1,17 @@
 import { FastifyPluginCallback } from 'fastify';
-import { f as argosClient } from '../client-DXaAoTnA.js';
+import { c as ArgosClient } from '../client-DxKUPgUP.js';
 
 /**
- * argos SDK - Fastify Middleware
+ * Argos SDK - Fastify Middleware
  */
 
 interface FastifyMiddlewareOptions {
-    client: argosClient;
+    client: ArgosClient;
     mode?: 'sync' | 'async';
     includeHeaders?: boolean;
     excludePaths?: string[];
     identityHeader?: string;
 }
-declare const argusFastify: FastifyPluginCallback<FastifyMiddlewareOptions>;
+declare const createFastifyMiddleware: FastifyPluginCallback<FastifyMiddlewareOptions>;
 
-export { type FastifyMiddlewareOptions, argusFastify };
+export { type FastifyMiddlewareOptions, createFastifyMiddleware };

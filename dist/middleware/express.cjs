@@ -112,15 +112,15 @@ function createExpressMiddleware(client, options = {}) {
       try {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
-          res.setHeader("X-argos-Verdict", "block");
-          res.setHeader("X-argos-Reason", "ip_blocked:" + result.reason);
+          res.setHeader("X-Argos-Verdict", "block");
+          res.setHeader("X-Argos-Reason", "ip_blocked:" + result.reason);
           return res.status(403).json({
             error: "blocked",
-            reason: "IP blocked by argos: " + result.reason
+            reason: "IP blocked by Argos: " + result.reason
           });
         }
       } catch (error) {
-        console.error("[argos] Error checking blocklist:", error);
+        console.error("[Argos] Error checking blocklist:", error);
       }
     }
     const payload = {
@@ -143,7 +143,7 @@ function createExpressMiddleware(client, options = {}) {
         const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
         const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
         const decision = { verdict, reason };
-        req.argusDecision = decision;
+        req.argosDecision = decision;
         if (verdict === "block") {
           return res.status(403).json({
             error: "blocked",
@@ -154,12 +154,12 @@ function createExpressMiddleware(client, options = {}) {
         client.queueEvent(payload, { source: "middleware-express-async" });
       }
     } catch (error) {
-      console.error("[argos] Error processing request:", error);
+      console.error("[Argos] Error processing request:", error);
     }
     const originalJson = res.json.bind(res);
     res.json = (body) => {
-      res.setHeader("X-argos-Verdict", mode === "sync" ? req.argusDecision?.verdict || "allow" : "allow");
-      res.setHeader("X-argos-Reason", mode === "sync" ? req.argusDecision?.reason || "sync_complete" : "async_pending");
+      res.setHeader("X-Argos-Verdict", mode === "sync" ? req.argosDecision?.verdict || "allow" : "allow");
+      res.setHeader("X-Argos-Reason", mode === "sync" ? req.argosDecision?.reason || "sync_complete" : "async_pending");
       return originalJson(body);
     };
     next();

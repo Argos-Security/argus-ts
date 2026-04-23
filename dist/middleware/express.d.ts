@@ -1,8 +1,8 @@
 import { RequestHandler } from 'express';
-import { f as argosClient } from '../client-DXaAoTnA.js';
+import { c as ArgosClient } from '../client-DxKUPgUP.js';
 
 /**
- * argos SDK - Express Middleware
+ * Argos SDK - Express Middleware
  */
 
 interface ExpressMiddlewareOptions {
@@ -12,6 +12,6 @@ interface ExpressMiddlewareOptions {
     excludePaths?: string[];
     identityHeader?: string;
 }
-declare function createExpressMiddleware(client: argosClient, options?: ExpressMiddlewareOptions): RequestHandler;
+declare function createExpressMiddleware(client: ArgosClient, options?: ExpressMiddlewareOptions): RequestHandler;
 
 export { type ExpressMiddlewareOptions, createExpressMiddleware };

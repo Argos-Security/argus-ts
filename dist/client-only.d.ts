@@ -1,1 +1,1 @@
-export { R as RequestOptions, f as argosClient, l as createClient } from './client-DXaAoTnA.js';
+export { c as ArgosClient, R as RequestOptions, l as argosClient, m as createClient } from './client-DxKUPgUP.js';

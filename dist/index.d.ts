@@ -1,6 +1,6 @@
-export { D as Decision, E as Event, I as Investigation, P as ProxyOptions, a as ProxyResponse, b as ProxySecurityResult, S as Session, c as argosAPIError, d as argosAuthenticationError, e as argosCircuitOpenError, f as argosClient, g as argosError, h as argosOptions, i as argosRateLimitError, j as argosTimeoutError, k as argosValidationError, l as createClient, m as isAllowed, n as isBlocked, o as isPending } from './client-DXaAoTnA.js';
+export { A as ArgosAPIError, a as ArgosAuthenticationError, b as ArgosCircuitOpenError, c as ArgosClient, d as ArgosConfig, e as ArgosError, f as ArgosOptions, g as ArgosRateLimitError, h as ArgosTimeoutError, i as ArgosValidationError, D as Decision, E as Event, I as Investigation, P as ProxyOptions, j as ProxyResponse, k as ProxySecurityResult, S as Session, l as argosClient, m as createClient, n as isAllowed, o as isBlocked, p as isPending } from './client-DxKUPgUP.js';
 export { ExpressMiddlewareOptions, createExpressMiddleware } from './middleware/express.js';
-export { FastifyMiddlewareOptions, argusFastify } from './middleware/fastify.js';
+export { FastifyMiddlewareOptions, createFastifyMiddleware as argusFastify } from './middleware/fastify.js';
 export { KoaMiddlewareOptions, createKoaMiddleware } from './middleware/koa.js';
 export { NextMiddlewareOptions, createNextMiddleware } from './middleware/next.js';
 import 'express';
@@ -9,9 +9,9 @@ import 'koa';
 import 'next/server';
 
 /**
- * argos Security SDK
+ * Argos Security SDK
  *
- * A production-grade TypeScript/JavaScript SDK for argos security services.
+ * A production-grade TypeScript/JavaScript SDK for Argos security services.
  *
  * Features:
  * - Production Ready: Circuit breaker, retry with exponential backoff
@@ -20,11 +20,11 @@ import 'next/server';
  * - Full TypeScript support
  *
  * @example
- * import { createClient } from 'argus-sdk';
+ * import { createClient } from '@argos.dev/sdk';
  *
  * const client = createClient({
- *   apiKey: 'argus_env_...',
- *   baseURL: 'https://argos-api.tachynoix.net'
+ *   apiKey: 'argos_env_...',
+ *   baseURL: 'https://api.your-argos-deployment.com'
  * });
  *
  * // Ingest event

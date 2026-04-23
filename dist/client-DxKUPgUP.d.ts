@@ -1,10 +1,10 @@
 /**
- * argos Security SDK - Types
+ * Argos Security SDK - Types
  */
-interface argosOptions {
-    /** Your argos API key */
+interface ArgosOptions {
+    /** Your Argos API key */
     apiKey: string;
-    /** Base URL of the argos API (default: http://localhost:7656) */
+    /** Base URL of the Argos API (default: https://argos-api.tachynoix.net) */
     baseURL?: string;
     /** Request timeout in ms (default: 30000) */
     timeout?: number;
@@ -31,9 +31,9 @@ interface argosOptions {
     /** Trusted proxies CIDR ranges for IP extraction */
     trustedProxies?: string[];
 }
-interface argosConfig extends Required<argosOptions> {
+interface ArgosConfig extends Required<ArgosOptions> {
 }
-/** Event response from argos API */
+/** Event response from Argos API */
 interface Event {
     id?: string;
     event_id?: string;
@@ -49,12 +49,12 @@ interface Event {
     signal?: string;
     anomaly_score?: number;
 }
-/** Decision/verdict from argos API */
+/** Decision/verdict from Argos API */
 interface Decision {
     verdict: 'Allow' | 'Block' | 'Pending' | 'allow' | 'block' | 'pending';
     reason?: string;
 }
-/** Investigation from argos API */
+/** Investigation from Argos API */
 interface Investigation {
     id: string;
     event_id: string;
@@ -62,7 +62,7 @@ interface Investigation {
     created_at: string;
     findings?: Record<string, unknown>;
 }
-/** Session from argos API */
+/** Session from Argos API */
 interface Session {
     id: string;
     identity_id: string;
@@ -81,28 +81,28 @@ interface BlockStatus {
     blocked: boolean;
     block_reason: string;
 }
-declare class argosError extends Error {
+declare class ArgosError extends Error {
     constructor(message: string);
 }
-declare class argosAPIError extends argosError {
+declare class ArgosAPIError extends ArgosError {
     statusCode: number;
     response: string;
     constructor(message: string, statusCode: number, response: string);
 }
-declare class argosAuthenticationError extends argosAPIError {
+declare class ArgosAuthenticationError extends ArgosAPIError {
     constructor(message: string, statusCode: number, response: string);
 }
-declare class argosRateLimitError extends argosAPIError {
+declare class ArgosRateLimitError extends ArgosAPIError {
     retryAfter: number;
     constructor(message: string, statusCode: number, response: string, retryAfter: number);
 }
-declare class argosTimeoutError extends argosError {
+declare class ArgosTimeoutError extends ArgosError {
     constructor(message: string);
 }
-declare class argosCircuitOpenError extends argosError {
+declare class ArgosCircuitOpenError extends ArgosError {
     constructor(message: string);
 }
-declare class argosValidationError extends argosError {
+declare class ArgosValidationError extends ArgosError {
     constructor(message: string);
 }
 declare function isAllowed(decision: Decision): boolean;
@@ -124,7 +124,7 @@ interface ProxyResponse {
     status: number;
     headers: Record<string, string>;
     body: unknown;
-    argus: ProxySecurityResult;
+    argos: ProxySecurityResult;
 }
 /** Blocklist entry from API */
 interface BlocklistEntry {
@@ -138,9 +138,9 @@ interface BlocklistEntry {
 }
 
 /**
- * argos Security SDK - Core Client
+ * Argos Security SDK - Core Client
  *
- * Production-ready TypeScript client for argos security API.
+ * Production-ready TypeScript client for Argos security API.
  * Features:
  * - Retry with exponential backoff and jitter
  * - Circuit breaker pattern
@@ -152,15 +152,15 @@ interface RequestOptions {
     timeout?: number;
     signal?: AbortSignal;
 }
-declare class argosClient {
+declare class ArgosClient {
     private readonly config;
     private failureCount;
     private lastFailureTime;
     private circuitOpen;
     private eventQueue;
     private queueLock;
-    constructor(options: argosOptions);
-    getConfig(): Required<argosConfig>;
+    constructor(options: ArgosOptions);
+    getConfig(): Required<ArgosConfig>;
     private getHeaders;
     private isCircuitOpen;
     private recordFailure;
@@ -169,7 +169,7 @@ declare class argosClient {
     private request;
     private sleep;
     /**
-     * Ingest a single event to the argos API.
+     * Ingest a single event to the Argos API.
      */
     ingest(payload: Record<string, unknown>, metadata?: Record<string, string>): Promise<Event>;
     /**
@@ -190,18 +190,18 @@ declare class argosClient {
      */
     flushQueue(): Promise<Event[]>;
     /**
-     * Check the health of the argos API.
+     * Check the health of the Argos API.
      */
     healthCheck(): Promise<Record<string, unknown>>;
     /**
-     * Check if an IP is blocked in argos.
+     * Check if an IP is blocked in Argos.
      */
     isBlocked(ip: string): Promise<{
         blocked: boolean;
         reason: string;
     }>;
     /**
-     * Check if a user_id is blocked in argos.
+     * Check if a user_id is blocked in Argos.
      */
     isUserBlocked(userId: string): Promise<{
         blocked: boolean;
@@ -228,7 +228,7 @@ declare class argosClient {
      */
     unblock(entryId: string): Promise<void>;
     /**
-     * Proxy a request to a third-party API through argos.
+     * Proxy a request to a third-party API through Argos.
      * Applies security checks (IP/user blocklist) before forwarding.
      */
     proxy(options: ProxyOptions): Promise<ProxyResponse>;
@@ -238,8 +238,9 @@ declare class argosClient {
     close(): void;
 }
 /**
- * Create an argosClient with sensible defaults.
+ * Create an ArgosClient with sensible defaults.
  */
-declare function createClient(options: argosOptions): argosClient;
+declare function createClient(options: ArgosOptions): ArgosClient;
+declare const argosClient: typeof ArgosClient;
 
-export { type Decision as D, type Event as E, type Investigation as I, type ProxyOptions as P, type RequestOptions as R, type Session as S, type ProxyResponse as a, type ProxySecurityResult as b, argosAPIError as c, argosAuthenticationError as d, argosCircuitOpenError as e, argosClient as f, argosError as g, type argosOptions as h, argosRateLimitError as i, argosTimeoutError as j, argosValidationError as k, createClient as l, isAllowed as m, isBlocked as n, isPending as o };
+export { ArgosAPIError as A, type Decision as D, type Event as E, type Investigation as I, type ProxyOptions as P, type RequestOptions as R, type Session as S, ArgosAuthenticationError as a, ArgosCircuitOpenError as b, ArgosClient as c, type ArgosConfig as d, ArgosError as e, type ArgosOptions as f, ArgosRateLimitError as g, ArgosTimeoutError as h, ArgosValidationError as i, type ProxyResponse as j, type ProxySecurityResult as k, argosClient as l, createClient as m, isAllowed as n, isBlocked as o, isPending as p };
