@@ -66,6 +66,7 @@ export class ArgosClient {
       circuitBreakerThreshold: options.circuitBreakerThreshold ?? DEFAULT_CIRCUIT_BREAKER_THRESHOLD,
       circuitBreakerTimeout: options.circuitBreakerTimeout ?? DEFAULT_CIRCUIT_BREAKER_TIMEOUT,
       queueSize: options.queueSize ?? DEFAULT_QUEUE_SIZE,
+      flushInterval: options.flushInterval ?? this.DEFAULT_FLUSH_INTERVAL,
       autoBlockOnBlock: options.autoBlockOnBlock ?? false,
       autoBlockTTL: options.autoBlockTTL ?? 3600000,
       trustedProxies: options.trustedProxies ?? [],
@@ -490,9 +491,9 @@ export class ArgosClient {
   /**
    * Close the client and release resources.
    */
-  close(): void {
-    this.eventQueue = [];
-  }
+  // close(): void {
+  //   this.eventQueue = [];
+  // }
 }
 
 /**

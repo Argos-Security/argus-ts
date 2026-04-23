@@ -2,7 +2,7 @@ import {
   ArgosClient,
   argosClient,
   createClient
-} from "./chunk-3CCDZYCP.js";
+} from "./chunk-56WXXV5J.js";
 import {
   ArgosAPIError,
   ArgosAuthenticationError,
@@ -15,27 +15,194 @@ import {
   isBlocked,
   isPending
 } from "./chunk-RYVGYMZA.js";
-import {
-  createExpressMiddleware,
-  extractClientIp
-} from "./chunk-Y22BBNOH.js";
+
+// src/utils/ip.ts
+import * as net from "net";
+function ipToLong(ip) {
+  return ip.split(".").reduce((long, octet) => (long << 8) + parseInt(octet, 10), 0) >>> 0;
+}
+function normalizeIp(ip) {
+  if (ip.startsWith("::ffff:")) {
+    return ip.substring(7);
+  }
+  return ip;
+}
+function isIpInCidr(ipStr, cidr) {
+  const ip = normalizeIp(ipStr);
+  if (cidr === ip) return true;
+  if (!cidr.includes("/")) return false;
+  const [subnetStr, maskStr] = cidr.split("/");
+  const subnet = normalizeIp(subnetStr);
+  const maskInt = parseInt(maskStr, 10);
+  if (net.isIPv4(ip) && net.isIPv4(subnet)) {
+    const ipLong = ipToLong(ip);
+    const subLong = ipToLong(subnet);
+    const bitMask = maskInt === 0 ? 0 : -1 << 32 - maskInt >>> 0;
+    return (ipLong & bitMask) === (subLong & bitMask);
+  }
+  if (net.isIPv6(ip) && net.isIPv6(subnet)) {
+    if (maskInt === 128) return ip === subnet;
+  }
+  return false;
+}
+function extractClientIp(directIpStr, xForwardedFor, xRealIp, trustedProxies) {
+  const directIp = normalizeIp(directIpStr || "unknown");
+  if (!trustedProxies || trustedProxies.length === 0) {
+    return directIp;
+  }
+  const isTrusted = trustedProxies.some((cidr) => isIpInCidr(directIp, cidr));
+  if (!isTrusted) {
+    return directIp;
+  }
+  if (xForwardedFor) {
+    const headerStr = Array.isArray(xForwardedFor) ? xForwardedFor[0] : xForwardedFor;
+    const parts = headerStr.split(",").map((s) => s.trim()).filter(Boolean);
+    for (const part of parts) {
+      const normalizedPart = normalizeIp(part);
+      if (!trustedProxies.some((cidr) => isIpInCidr(normalizedPart, cidr))) {
+        if (net.isIP(normalizedPart)) {
+          return normalizedPart;
+        }
+      }
+    }
+  }
+  if (xRealIp) {
+    const realIp = normalizeIp(Array.isArray(xRealIp) ? xRealIp[0] : xRealIp);
+    if (net.isIP(realIp)) {
+      return realIp;
+    }
+  }
+  return directIp;
+}
+
+// src/middleware/express.ts
+var DEFAULT_EXCLUDE_PATHS = ["/health", "/metrics", "/_health"];
+function createExpressMiddleware(client, options = {}) {
+  const clientConfig = client.getConfig();
+  const {
+    mode = "async",
+    includeHeaders = true,
+    includeBody = false,
+    excludePaths = DEFAULT_EXCLUDE_PATHS,
+    identityHeader = "X-User-ID",
+    checkBlocklist = true,
+    environmentId = clientConfig.environmentId
+  } = options;
+  return async (req, res, next) => {
+    if (excludePaths.some((path) => req.path.startsWith(path))) {
+      return next();
+    }
+    const clientIp = getClientIp(req, client.getConfig().trustedProxies);
+    if (checkBlocklist && clientIp && clientIp !== "unknown") {
+      try {
+        const result = await client.isBlocked(clientIp);
+        if (result.blocked) {
+          res.setHeader("X-Argos-Verdict", "block");
+          res.setHeader("X-Argos-Reason", "ip_blocked:" + result.reason);
+          return res.status(403).json({
+            error: "blocked",
+            reason: "IP blocked by Argos: " + result.reason
+          });
+        }
+      } catch (error) {
+        console.error("[Argos] Error checking blocklist:", error);
+      }
+    }
+    let requestBody = null;
+    if (includeBody && req.body) {
+      requestBody = typeof req.body === "string" ? req.body : JSON.stringify(req.body);
+    }
+    const payload = {
+      event_type: req.method.toLowerCase(),
+      path: req.path,
+      user_id: getUserId(req, identityHeader) || "anonymous",
+      ip_address: clientIp,
+      status: "success"
+    };
+    if (includeHeaders) {
+      payload.headers = req.headers;
+    }
+    if (requestBody) {
+      payload.body = requestBody;
+    }
+    try {
+      if (mode === "sync") {
+        const event = await client.ingest(payload, {
+          source: "middleware-express-sync",
+          client_ip: clientIp,
+          env_id: environmentId
+        });
+        const signal = event.verdict || event.signal || "ALLOW";
+        const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
+        const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
+        const decision = { verdict, reason };
+        req.argosDecision = decision;
+        if (verdict === "block") {
+          return res.status(403).json({
+            error: "blocked",
+            reason
+          });
+        }
+      } else {
+        client.ingest(payload, {
+          source: "middleware-express-async",
+          client_ip: clientIp,
+          env_id: environmentId
+        }).catch((err) => {
+          console.error("[Argos] Async ingest error:", err);
+        });
+      }
+    } catch (error) {
+      console.error("[Argos] Error processing request:", error);
+    }
+    const originalJson = res.json.bind(res);
+    res.json = (body) => {
+      var _a, _b;
+      res.setHeader("X-Argos-Verdict", mode === "sync" ? ((_a = req.argosDecision) == null ? void 0 : _a.verdict) || "allow" : "allow");
+      res.setHeader("X-Argos-Reason", mode === "sync" ? ((_b = req.argosDecision) == null ? void 0 : _b.reason) || "sync_complete" : "async_pending");
+      return originalJson(body);
+    };
+    next();
+  };
+}
+function getClientIp(req, trustedProxies) {
+  const directIp = req.ip || req.socket.remoteAddress || "unknown";
+  return extractClientIp(
+    directIp,
+    req.headers["x-forwarded-for"],
+    req.headers["x-real-ip"],
+    trustedProxies
+  );
+}
+function getUserId(req, header) {
+  const userId = req.headers[header.toLowerCase()];
+  if (userId) return userId;
+  for (const h of ["x-user-id", "x-auth-user-id", "remote-user"]) {
+    const value = req.headers[h];
+    if (value) return value;
+  }
+  return void 0;
+}
 
 // src/middleware/fastify.ts
-var DEFAULT_EXCLUDE_PATHS = ["/health", "/metrics", "/_health"];
+var DEFAULT_EXCLUDE_PATHS2 = ["/health", "/metrics", "/_health"];
 var createFastifyMiddleware = async (fastify, options) => {
+  const clientConfig = options.client.getConfig();
   const {
     client,
     mode = "async",
     includeHeaders = true,
-    excludePaths = DEFAULT_EXCLUDE_PATHS,
-    identityHeader = "X-User-ID"
+    excludePaths = DEFAULT_EXCLUDE_PATHS2,
+    identityHeader = "X-User-ID",
+    checkBlocklist = true,
+    environmentId = clientConfig.environmentId
   } = options;
   fastify.addHook("preHandler", async (request, reply) => {
     if (excludePaths.some((path) => request.url.startsWith(path))) {
       return;
     }
-    const clientIp = getClientIp(request, client.getConfig().trustedProxies);
-    if (clientIp && clientIp !== "unknown") {
+    const clientIp = getClientIp2(request, client.getConfig().trustedProxies);
+    if (checkBlocklist && clientIp && clientIp !== "unknown") {
       try {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
@@ -53,7 +220,7 @@ var createFastifyMiddleware = async (fastify, options) => {
     const payload = {
       event_type: request.method.toLowerCase(),
       path: request.url,
-      user_id: getUserId(request, identityHeader) || "anonymous",
+      user_id: getUserId2(request, identityHeader) || "anonymous",
       ip_address: clientIp,
       status: "success"
     };
@@ -62,7 +229,11 @@ var createFastifyMiddleware = async (fastify, options) => {
     }
     try {
       if (mode === "sync") {
-        const event = await client.ingest(payload, { source: "middleware-fastify-sync" });
+        const event = await client.ingest(payload, {
+          source: "middleware-fastify-sync",
+          client_ip: clientIp,
+          env_id: environmentId
+        });
         const signal = event.verdict || event.signal || "ALLOW";
         const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
         const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
@@ -72,7 +243,11 @@ var createFastifyMiddleware = async (fastify, options) => {
           return reply.status(403).send({ error: "blocked", reason });
         }
       } else {
-        client.queueEvent(payload, { source: "middleware-fastify-async" });
+        client.queueEvent(payload, {
+          source: "middleware-fastify-async",
+          client_ip: clientIp,
+          env_id: environmentId
+        });
       }
     } catch (error) {
       console.error("[Argos] Error processing request:", error);
@@ -84,7 +259,7 @@ var createFastifyMiddleware = async (fastify, options) => {
     reply.header("X-Argos-Reason", (decision == null ? void 0 : decision.reason) || (mode === "async" ? "async_pending" : "sync_complete"));
   });
 };
-function getClientIp(request, trustedProxies) {
+function getClientIp2(request, trustedProxies) {
   const directIp = request.ip || "unknown";
   return extractClientIp(
     directIp,
@@ -93,28 +268,31 @@ function getClientIp(request, trustedProxies) {
     trustedProxies
   );
 }
-function getUserId(request, header) {
+function getUserId2(request, header) {
   const userId = request.headers[header.toLowerCase()];
   if (userId) return userId;
   return void 0;
 }
 
 // src/middleware/koa.ts
-var DEFAULT_EXCLUDE_PATHS2 = ["/health", "/metrics", "/_health"];
+var DEFAULT_EXCLUDE_PATHS3 = ["/health", "/metrics", "/_health"];
 function createKoaMiddleware(options) {
+  const clientConfig = options.client.getConfig();
   const {
     client,
     mode = "async",
     includeHeaders = true,
-    excludePaths = DEFAULT_EXCLUDE_PATHS2,
-    identityHeader = "X-User-ID"
+    excludePaths = DEFAULT_EXCLUDE_PATHS3,
+    identityHeader = "X-User-ID",
+    checkBlocklist = true,
+    environmentId = clientConfig.environmentId
   } = options;
   return async (ctx, next) => {
     if (excludePaths.some((path) => ctx.path.startsWith(path))) {
       return next();
     }
-    const clientIp = getClientIp2(ctx, client.getConfig().trustedProxies);
-    if (clientIp && clientIp !== "unknown") {
+    const clientIp = getClientIp3(ctx, client.getConfig().trustedProxies);
+    if (checkBlocklist && clientIp && clientIp !== "unknown") {
       try {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
@@ -131,7 +309,7 @@ function createKoaMiddleware(options) {
     const payload = {
       event_type: ctx.method.toLowerCase(),
       path: ctx.path,
-      user_id: getUserId2(ctx, identityHeader) || "anonymous",
+      user_id: getUserId3(ctx, identityHeader) || "anonymous",
       ip_address: clientIp,
       status: "success"
     };
@@ -140,7 +318,11 @@ function createKoaMiddleware(options) {
     }
     try {
       if (mode === "sync") {
-        const event = await client.ingest(payload, { source: "middleware-koa-sync" });
+        const event = await client.ingest(payload, {
+          source: "middleware-koa-sync",
+          client_ip: clientIp,
+          env_id: environmentId
+        });
         const signal = event.verdict || event.signal || "ALLOW";
         const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
         const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
@@ -152,7 +334,11 @@ function createKoaMiddleware(options) {
           return;
         }
       } else {
-        client.queueEvent(payload, { source: "middleware-koa-async" });
+        client.queueEvent(payload, {
+          source: "middleware-koa-async",
+          client_ip: clientIp,
+          env_id: environmentId
+        });
       }
     } catch (error) {
       console.error("[Argos] Error processing request:", error);
@@ -163,7 +349,7 @@ function createKoaMiddleware(options) {
     ctx.set("X-Argos-Reason", (decision == null ? void 0 : decision.reason) || (mode === "async" ? "async_pending" : "sync_complete"));
   };
 }
-function getClientIp2(ctx, trustedProxies) {
+function getClientIp3(ctx, trustedProxies) {
   const directIp = ctx.ip || "unknown";
   return extractClientIp(
     directIp,
@@ -172,7 +358,7 @@ function getClientIp2(ctx, trustedProxies) {
     trustedProxies
   );
 }
-function getUserId2(ctx, header) {
+function getUserId3(ctx, header) {
   const userId = ctx.headers[header.toLowerCase()];
   if (userId) return userId;
   return void 0;

@@ -95,13 +95,15 @@ function extractClientIp(directIpStr, xForwardedFor, xRealIp, trustedProxies) {
 // src/middleware/express.ts
 var DEFAULT_EXCLUDE_PATHS = ["/health", "/metrics", "/_health"];
 function createExpressMiddleware(client, options = {}) {
+  const clientConfig = client.getConfig();
   const {
     mode = "async",
     includeHeaders = true,
     includeBody = false,
     excludePaths = DEFAULT_EXCLUDE_PATHS,
     identityHeader = "X-User-ID",
-    checkBlocklist = true
+    checkBlocklist = true,
+    environmentId = clientConfig.environmentId
   } = options;
   return async (req, res, next) => {
     if (excludePaths.some((path) => req.path.startsWith(path))) {
@@ -142,7 +144,11 @@ function createExpressMiddleware(client, options = {}) {
     }
     try {
       if (mode === "sync") {
-        const event = await client.ingest(payload, { source: "middleware-express-sync" });
+        const event = await client.ingest(payload, {
+          source: "middleware-express-sync",
+          client_ip: clientIp,
+          env_id: environmentId
+        });
         const signal = event.verdict || event.signal || "ALLOW";
         const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
         const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
@@ -155,7 +161,11 @@ function createExpressMiddleware(client, options = {}) {
           });
         }
       } else {
-        client.ingest(payload, { source: "middleware-express-async" }).catch((err) => {
+        client.ingest(payload, {
+          source: "middleware-express-async",
+          client_ip: clientIp,
+          env_id: environmentId
+        }).catch((err) => {
           console.error("[Argos] Async ingest error:", err);
         });
       }

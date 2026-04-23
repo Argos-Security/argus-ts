@@ -95,19 +95,22 @@ function extractClientIp(directIpStr, xForwardedFor, xRealIp, trustedProxies) {
 // src/middleware/koa.ts
 var DEFAULT_EXCLUDE_PATHS = ["/health", "/metrics", "/_health"];
 function createKoaMiddleware(options) {
+  const clientConfig = options.client.getConfig();
   const {
     client,
     mode = "async",
     includeHeaders = true,
     excludePaths = DEFAULT_EXCLUDE_PATHS,
-    identityHeader = "X-User-ID"
+    identityHeader = "X-User-ID",
+    checkBlocklist = true,
+    environmentId = clientConfig.environmentId
   } = options;
   return async (ctx, next) => {
     if (excludePaths.some((path) => ctx.path.startsWith(path))) {
       return next();
     }
     const clientIp = getClientIp(ctx, client.getConfig().trustedProxies);
-    if (clientIp && clientIp !== "unknown") {
+    if (checkBlocklist && clientIp && clientIp !== "unknown") {
       try {
         const result = await client.isBlocked(clientIp);
         if (result.blocked) {
@@ -133,7 +136,11 @@ function createKoaMiddleware(options) {
     }
     try {
       if (mode === "sync") {
-        const event = await client.ingest(payload, { source: "middleware-koa-sync" });
+        const event = await client.ingest(payload, {
+          source: "middleware-koa-sync",
+          client_ip: clientIp,
+          env_id: environmentId
+        });
         const signal = event.verdict || event.signal || "ALLOW";
         const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
         const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
@@ -145,7 +152,11 @@ function createKoaMiddleware(options) {
           return;
         }
       } else {
-        client.queueEvent(payload, { source: "middleware-koa-async" });
+        client.queueEvent(payload, {
+          source: "middleware-koa-async",
+          client_ip: clientIp,
+          env_id: environmentId
+        });
       }
     } catch (error) {
       console.error("[Argos] Error processing request:", error);

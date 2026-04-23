@@ -100,9 +100,11 @@ var ArgosClient = class {
       circuitBreakerThreshold: options.circuitBreakerThreshold ?? DEFAULT_CIRCUIT_BREAKER_THRESHOLD,
       circuitBreakerTimeout: options.circuitBreakerTimeout ?? DEFAULT_CIRCUIT_BREAKER_TIMEOUT,
       queueSize: options.queueSize ?? DEFAULT_QUEUE_SIZE,
+      flushInterval: options.flushInterval ?? this.DEFAULT_FLUSH_INTERVAL,
       autoBlockOnBlock: options.autoBlockOnBlock ?? false,
       autoBlockTTL: options.autoBlockTTL ?? 36e5,
-      trustedProxies: options.trustedProxies ?? []
+      trustedProxies: options.trustedProxies ?? [],
+      environmentId: options.environmentId ?? ""
     };
     if (this.config.queueSize > 0) {
       this.startAutoFlush(options.flushInterval ?? this.DEFAULT_FLUSH_INTERVAL);
@@ -446,9 +448,9 @@ var ArgosClient = class {
   /**
    * Close the client and release resources.
    */
-  close() {
-    this.eventQueue = [];
-  }
+  // close(): void {
+  //   this.eventQueue = [];
+  // }
 };
 function createClient(options) {
   return new ArgosClient(options);
