@@ -70,7 +70,7 @@ var ArgosCircuitOpenError = class extends ArgosError {
 };
 
 // src/client.ts
-var DEFAULT_BASE_URL = "https://argos-api.tachynoix.net";
+var DEFAULT_BASE_URL = "https://argos-api.tachyonix.net";
 var DEFAULT_TIMEOUT = 3e4;
 var DEFAULT_MAX_RETRIES = 3;
 var DEFAULT_RETRY_BASE_DELAY = 500;

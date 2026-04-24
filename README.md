@@ -107,7 +107,7 @@ When `autoBlockOnBlock` is enabled:
 ```typescript
 const client = new ArgosClient({
   apiKey: 'required-your-api-key',
-  baseURL: 'https://api.argos.io',        // Default: https://argos-api.tachynoix.net
+  baseURL: 'https://api.argos.io',        // Default: https://argos-api.tachyonix.net
   timeout: 30000,                    // Request timeout (ms)
   maxRetries: 3,                   // Retry attempts
   retryStrategy: 'exponential',      // 'exponential', 'linear', 'none'
@@ -123,7 +123,7 @@ const client = new ArgosClient({
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `apiKey` | `string` | Required | Your Argos API key |
-| `baseURL` | `string` | `https://argos-api.tachynoix.net` | API endpoint |
+| `baseURL` | `string` | `https://argos-api.tachyonix.net` | API endpoint |
 | `timeout` | `number` | `30000` | Request timeout in ms |
 | `maxRetries` | `number` | `3` | Maximum retry attempts |
 | `autoBlockOnBlock` | `boolean` | `false` | Auto-block IP when ML returns BLOCK |
