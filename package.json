@@ -1,6 +1,6 @@
 {
   "name": "argos-sdk",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "description": "argos Security SDK for TypeScript/JavaScript",
   "main": "dist/index.js",
   "module": "dist/index.mjs",
