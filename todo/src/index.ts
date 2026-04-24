@@ -1,6 +1,6 @@
 import express from 'express';
 import path from 'path';
-import { ArgosClient, createExpressMiddleware } from 'argos-sdk';
+import { createExpressMiddleware } from 'argos-sdk';
 
 interface Todo {
   id: number;
@@ -22,52 +22,55 @@ if (!apiKey) {
   throw new Error('ARGUS_API_KEY environment variable is required');
 }
 
-const argusClient = new ArgosClient({ 
-  apiKey, 
-  autoBlockOnBlock: true,
-});
-const argosMiddleware = createExpressMiddleware(argusClient, {
-  mode: 'sync',
-  includeHeaders: true,
-  includeBody: true,
-  excludePaths: ['/health', '/metrics'],
-  checkBlocklist: true,
-});
+import('argos-sdk').then(({ createClient: createArgosClient }) => {
+  createArgosClient({ 
+    apiKey, 
+    autoBlockOnBlock: true,
+  }).then(argosClient => {
+    const argosMiddleware = createExpressMiddleware(argosClient, {
+      mode: 'sync',
+      includeHeaders: true,
+      includeBody: true,
+      excludePaths: ['/health', '/metrics'],
+      checkBlocklist: true,
+    });
 
-app.use(express.json());
-app.use(argosMiddleware);
-const publicPath = path.join(__dirname, '..', 'public');
-app.use(express.static(publicPath));
+    app.use(express.json());
+    app.use(argosMiddleware);
+    const publicPath = path.join(__dirname, '..', 'public');
+    app.use(express.static(publicPath));
 
-app.get('/api/todos', (req, res) => {
-  res.json(todos);
-});
+    app.get('/api/todos', (req, res) => {
+      res.json(todos);
+    });
 
-app.post('/api/todos', (req, res) => {
-  const { text } = req.body;
-  const todo: Todo = { id: nextId++, text, completed: false };
-  todos.push(todo);
-  res.json(todo);
-});
+    app.post('/api/todos', (req, res) => {
+      const { text } = req.body;
+      const todo: Todo = { id: nextId++, text, completed: false };
+      todos.push(todo);
+      res.json(todo);
+    });
 
-app.delete('/api/todos/:id', (req, res) => {
-  const id = parseInt(req.params.id);
-  todos = todos.filter(t => t.id !== id);
-  res.json({ success: true });
-});
+    app.delete('/api/todos/:id', (req, res) => {
+      const id = parseInt(req.params.id);
+      todos = todos.filter(t => t.id !== id);
+      res.json({ success: true });
+    });
 
-app.patch('/api/todos/:id', (req, res) => {
-  const id = parseInt(req.params.id);
-  const { completed } = req.body;
-  const todo = todos.find(t => t.id === id);
-  if (todo) {
-    todo.completed = completed;
-    res.json(todo);
-  } else {
-    res.status(404).json({ error: 'Not found' });
-  }
-});
+    app.patch('/api/todos/:id', (req, res) => {
+      const id = parseInt(req.params.id);
+      const { completed } = req.body;
+      const todo = todos.find(t => t.id === id);
+      if (todo) {
+        todo.completed = completed;
+        res.json(todo);
+      } else {
+        res.status(404).json({ error: 'Not found' });
+      }
+    });
 
-app.listen(port, () => {
-  console.log(`Server running on http://localhost:${port}`);
+    app.listen(port, () => {
+      console.log(`Server running on http://localhost:${port}`);
+    });
+  });
 });
