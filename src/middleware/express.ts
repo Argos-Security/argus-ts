@@ -41,6 +41,8 @@ export function createExpressMiddleware(
     }
 
     const clientIp = getClientIp(req, client.getConfig().trustedProxies);
+
+    // Check if client IP is blocked FIRST (fail-fast) - like Python does in base.py
     if (checkBlocklist && clientIp && clientIp !== 'unknown') {
       try {
         const result = await client.isBlocked(clientIp);

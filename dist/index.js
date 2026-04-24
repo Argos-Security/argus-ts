@@ -2,7 +2,7 @@ import {
   ArgosClient,
   argosClient,
   createClient
-} from "./chunk-IYPZILOW.js";
+} from "./chunk-KU4JQF57.js";
 import {
   ArgosAPIError,
   ArgosAuthenticationError,

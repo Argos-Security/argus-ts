@@ -16,8 +16,7 @@ let todos: Todo[] = [
 ];
 let nextId = 3;
 
-const apiKey = process.env.ARGUS_API_KEY || 'argus_env_279167afabb2ce2e0c95a441dca8cd9f';
-const baseURL = process.env.ARGUS_BASE_URL || 'http://localhost:7656';
+const apiKey = process.env.ARGUS_API_KEY || 'argus_env_9d04bb8ee8e1837666a83ddf57854f6a';
 
 if (!apiKey) {
   throw new Error('ARGUS_API_KEY environment variable is required');
@@ -25,7 +24,6 @@ if (!apiKey) {
 
 const argusClient = new ArgosClient({ 
   apiKey, 
-  baseURL,
   autoBlockOnBlock: true,
 });
 const argosMiddleware = createExpressMiddleware(argusClient, {
