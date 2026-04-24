@@ -40,11 +40,11 @@ export function createNextMiddleware(options: NextMiddlewareOptions) {
     client,
     mode = 'async',
     excludePaths = DEFAULT_EXCLUDE_PATHS,
-    // Use client's auto-detected environmentId (or passed value)
-    environmentId = client.getEnvironmentId(),
   } = options;
 
   return async (request: NextRequest) => {
+    // Get environmentId at request time (lazy) - ensures it's available if initialized
+    const environmentId = options.environmentId || client.getEnvironmentId();
     // Skip excluded paths
     if (excludePaths.some(path => request.nextUrl.pathname.startsWith(path))) {
       return NextResponse.next();

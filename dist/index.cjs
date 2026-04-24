@@ -40,6 +40,7 @@ __export(index_exports, {
   argosClient: () => argosClient,
   argusFastify: () => createFastifyMiddleware,
   createClient: () => createClient,
+  createClientSync: () => createClientSync,
   createExpressMiddleware: () => createExpressMiddleware,
   createKoaMiddleware: () => createKoaMiddleware,
   isAllowed: () => isAllowed,
@@ -117,7 +118,7 @@ var DEFAULT_RETRY_MAX_DELAY = 3e4;
 var DEFAULT_CIRCUIT_BREAKER_THRESHOLD = 5;
 var DEFAULT_CIRCUIT_BREAKER_TIMEOUT = 6e4;
 var DEFAULT_QUEUE_SIZE = 1e3;
-var ArgosClient = class {
+var ArgosClient = class _ArgosClient {
   config;
   failureCount = 0;
   lastFailureTime = 0;
@@ -148,11 +149,31 @@ var ArgosClient = class {
     if (this.config.queueSize > 0) {
       this.startAutoFlush(options.flushInterval ?? this.DEFAULT_FLUSH_INTERVAL);
     }
-    if (!options.environmentId) {
-      this.detectEnvironmentId().catch((err) => {
-        console.warn("[Argos] Could not auto-detect environmentId:", err);
-      });
+  }
+  /**
+   * Initialize the client - must be called after construction if not providing environmentId.
+   * This ensures environmentId is detected synchronously (like Python).
+   * 
+   * Example:
+   *   const client = new ArgosClient({ apiKey: '...' });
+   *   await client.initialize(); // Wait for environment detection
+   */
+  async initialize() {
+    if (!this.config.environmentId) {
+      await this.detectEnvironmentId();
     }
+  }
+  /**
+   * Create a fully initialized client (recommended).
+   * This ensures environment detection completes before returning.
+   * 
+   * Example:
+   *   const client = await ArgosClient.create({ apiKey: '...' });
+   */
+  static async create(options) {
+    const client = new _ArgosClient(options);
+    await client.initialize();
+    return client;
   }
   async detectEnvironmentId() {
     try {
@@ -527,7 +548,12 @@ var ArgosClient = class {
   //   this.eventQueue = [];
   // }
 };
-function createClient(options) {
+async function createClient(options) {
+  const client = new ArgosClient(options);
+  await client.initialize();
+  return client;
+}
+function createClientSync(options) {
   return new ArgosClient(options);
 }
 var argosClient = ArgosClient;
@@ -601,11 +627,10 @@ function createExpressMiddleware(client, options = {}) {
     includeBody = false,
     excludePaths = DEFAULT_EXCLUDE_PATHS,
     identityHeader = "X-User-ID",
-    checkBlocklist = true,
-    // Use client's auto-detected environmentId, or trigger detection
-    environmentId = client.getEnvironmentIdOrEmpty()
+    checkBlocklist = true
   } = options;
   return async (req, res, next) => {
+    const environmentId = options.environmentId || client.getEnvironmentId();
     if (excludePaths.some((path) => req.path.startsWith(path))) {
       return next();
     }
@@ -711,11 +736,10 @@ var createFastifyMiddleware = async (fastify, options) => {
     includeHeaders = true,
     excludePaths = DEFAULT_EXCLUDE_PATHS2,
     identityHeader = "X-User-ID",
-    checkBlocklist = true,
-    // Use client's auto-detected environmentId (or passed value)
-    environmentId = client.getEnvironmentId()
+    checkBlocklist = true
   } = options;
   fastify.addHook("preHandler", async (request, reply) => {
+    const environmentId = options.environmentId || client.getEnvironmentId();
     if (excludePaths.some((path) => request.url.startsWith(path))) {
       return;
     }
@@ -802,11 +826,10 @@ function createKoaMiddleware(options) {
     includeHeaders = true,
     excludePaths = DEFAULT_EXCLUDE_PATHS3,
     identityHeader = "X-User-ID",
-    checkBlocklist = true,
-    // Use client's auto-detected environmentId (or passed value)
-    environmentId = client.getEnvironmentId()
+    checkBlocklist = true
   } = options;
   return async (ctx, next) => {
+    const environmentId = options.environmentId || client.getEnvironmentId();
     if (excludePaths.some((path) => ctx.path.startsWith(path))) {
       return next();
     }
@@ -898,6 +921,7 @@ var version = "1.0.0";
   argosClient,
   argusFastify,
   createClient,
+  createClientSync,
   createExpressMiddleware,
   createKoaMiddleware,
   isAllowed,

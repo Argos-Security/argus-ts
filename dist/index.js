@@ -1,8 +1,9 @@
 import {
   ArgosClient,
   argosClient,
-  createClient
-} from "./chunk-KU4JQF57.js";
+  createClient,
+  createClientSync
+} from "./chunk-3NKT2QCE.js";
 import {
   ArgosAPIError,
   ArgosAuthenticationError,
@@ -85,11 +86,10 @@ function createExpressMiddleware(client, options = {}) {
     includeBody = false,
     excludePaths = DEFAULT_EXCLUDE_PATHS,
     identityHeader = "X-User-ID",
-    checkBlocklist = true,
-    // Use client's auto-detected environmentId, or trigger detection
-    environmentId = client.getEnvironmentIdOrEmpty()
+    checkBlocklist = true
   } = options;
   return async (req, res, next) => {
+    const environmentId = options.environmentId || client.getEnvironmentId();
     if (excludePaths.some((path) => req.path.startsWith(path))) {
       return next();
     }
@@ -195,11 +195,10 @@ var createFastifyMiddleware = async (fastify, options) => {
     includeHeaders = true,
     excludePaths = DEFAULT_EXCLUDE_PATHS2,
     identityHeader = "X-User-ID",
-    checkBlocklist = true,
-    // Use client's auto-detected environmentId (or passed value)
-    environmentId = client.getEnvironmentId()
+    checkBlocklist = true
   } = options;
   fastify.addHook("preHandler", async (request, reply) => {
+    const environmentId = options.environmentId || client.getEnvironmentId();
     if (excludePaths.some((path) => request.url.startsWith(path))) {
       return;
     }
@@ -286,11 +285,10 @@ function createKoaMiddleware(options) {
     includeHeaders = true,
     excludePaths = DEFAULT_EXCLUDE_PATHS3,
     identityHeader = "X-User-ID",
-    checkBlocklist = true,
-    // Use client's auto-detected environmentId (or passed value)
-    environmentId = client.getEnvironmentId()
+    checkBlocklist = true
   } = options;
   return async (ctx, next) => {
+    const environmentId = options.environmentId || client.getEnvironmentId();
     if (excludePaths.some((path) => ctx.path.startsWith(path))) {
       return next();
     }
@@ -381,6 +379,7 @@ export {
   argosClient,
   createFastifyMiddleware as argusFastify,
   createClient,
+  createClientSync,
   createExpressMiddleware,
   createKoaMiddleware,
   isAllowed,

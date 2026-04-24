@@ -21,7 +21,8 @@ var client_exports = {};
 __export(client_exports, {
   ArgosClient: () => ArgosClient,
   argosClient: () => argosClient,
-  createClient: () => createClient
+  createClient: () => createClient,
+  createClientSync: () => createClientSync
 });
 module.exports = __toCommonJS(client_exports);
 
@@ -78,7 +79,7 @@ var DEFAULT_RETRY_MAX_DELAY = 3e4;
 var DEFAULT_CIRCUIT_BREAKER_THRESHOLD = 5;
 var DEFAULT_CIRCUIT_BREAKER_TIMEOUT = 6e4;
 var DEFAULT_QUEUE_SIZE = 1e3;
-var ArgosClient = class {
+var ArgosClient = class _ArgosClient {
   config;
   failureCount = 0;
   lastFailureTime = 0;
@@ -109,11 +110,31 @@ var ArgosClient = class {
     if (this.config.queueSize > 0) {
       this.startAutoFlush(options.flushInterval ?? this.DEFAULT_FLUSH_INTERVAL);
     }
-    if (!options.environmentId) {
-      this.detectEnvironmentId().catch((err) => {
-        console.warn("[Argos] Could not auto-detect environmentId:", err);
-      });
+  }
+  /**
+   * Initialize the client - must be called after construction if not providing environmentId.
+   * This ensures environmentId is detected synchronously (like Python).
+   * 
+   * Example:
+   *   const client = new ArgosClient({ apiKey: '...' });
+   *   await client.initialize(); // Wait for environment detection
+   */
+  async initialize() {
+    if (!this.config.environmentId) {
+      await this.detectEnvironmentId();
     }
+  }
+  /**
+   * Create a fully initialized client (recommended).
+   * This ensures environment detection completes before returning.
+   * 
+   * Example:
+   *   const client = await ArgosClient.create({ apiKey: '...' });
+   */
+  static async create(options) {
+    const client = new _ArgosClient(options);
+    await client.initialize();
+    return client;
   }
   async detectEnvironmentId() {
     try {
@@ -488,7 +509,12 @@ var ArgosClient = class {
   //   this.eventQueue = [];
   // }
 };
-function createClient(options) {
+async function createClient(options) {
+  const client = new ArgosClient(options);
+  await client.initialize();
+  return client;
+}
+function createClientSync(options) {
   return new ArgosClient(options);
 }
 var argosClient = ArgosClient;
@@ -496,5 +522,6 @@ var argosClient = ArgosClient;
 0 && (module.exports = {
   ArgosClient,
   argosClient,
-  createClient
+  createClient,
+  createClientSync
 });

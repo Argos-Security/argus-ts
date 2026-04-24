@@ -31,11 +31,11 @@ export const createFastifyMiddleware: FastifyPluginCallback<FastifyMiddlewareOpt
     excludePaths = DEFAULT_EXCLUDE_PATHS,
     identityHeader = 'X-User-ID',
     checkBlocklist = true,
-    // Use client's auto-detected environmentId (or passed value)
-    environmentId = client.getEnvironmentId(),
   } = options;
 
   fastify.addHook('preHandler', async (request: FastifyRequest, reply: FastifyReply) => {
+    // Get environmentId at request time (lazy) - ensures it's available if initialized
+    const environmentId = options.environmentId || client.getEnvironmentId();
     if (excludePaths.some(path => request.url.startsWith(path))) {
       return;
     }

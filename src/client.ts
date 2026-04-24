@@ -76,13 +76,33 @@ constructor(options: ArgosOptions) {
     if (this.config.queueSize > 0) {
       this.startAutoFlush(options.flushInterval ?? this.DEFAULT_FLUSH_INTERVAL);
     }
+  }
 
-    // Auto-detect environmentId if not provided (deferred)
-    if (!options.environmentId) {
-      this.detectEnvironmentId().catch(err => {
-        console.warn('[Argos] Could not auto-detect environmentId:', err);
-      });
+  /**
+   * Initialize the client - must be called after construction if not providing environmentId.
+   * This ensures environmentId is detected synchronously (like Python).
+   * 
+   * Example:
+   *   const client = new ArgosClient({ apiKey: '...' });
+   *   await client.initialize(); // Wait for environment detection
+   */
+  async initialize(): Promise<void> {
+    if (!this.config.environmentId) {
+      await this.detectEnvironmentId();
     }
+  }
+
+  /**
+   * Create a fully initialized client (recommended).
+   * This ensures environment detection completes before returning.
+   * 
+   * Example:
+   *   const client = await ArgosClient.create({ apiKey: '...' });
+   */
+  static async create(options: ArgosOptions): Promise<ArgosClient> {
+    const client = new ArgosClient(options);
+    await client.initialize();
+    return client;
   }
 
   private async detectEnvironmentId(): Promise<void> {
@@ -539,8 +559,16 @@ constructor(options: ArgosOptions) {
 
 /**
  * Create an ArgosClient with sensible defaults.
+ * This creates a fully initialized client (awaitable via .initialize()).
  */
-export function createClient(options: ArgosOptions): ArgosClient {
+export async function createClient(options: ArgosOptions): Promise<ArgosClient> {
+  const client = new ArgosClient(options);
+  await client.initialize();
+  return client;
+}
+
+// Legacy alias - creates client but doesn't initialize (for backwards compatibility)
+export function createClientSync(options: ArgosOptions): ArgosClient {
   return new ArgosClient(options);
 }
 

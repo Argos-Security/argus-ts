@@ -31,11 +31,11 @@ export function createExpressMiddleware(
     excludePaths = DEFAULT_EXCLUDE_PATHS,
     identityHeader = 'X-User-ID',
     checkBlocklist = true,
-    // Use client's auto-detected environmentId, or trigger detection
-    environmentId = client.getEnvironmentIdOrEmpty(),
   } = options;
 
   return async (req: Request, res: Response, next: NextFunction) => {
+    // Get environmentId at request time (lazy) - ensures it's available if initialized
+    const environmentId = options.environmentId || client.getEnvironmentId();
     if (excludePaths.some(path => req.path.startsWith(path))) {
       return next();
     }

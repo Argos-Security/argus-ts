@@ -31,7 +31,7 @@
  * }
  */
 
-export { ArgosClient, createClient } from './client';
+export { ArgosClient, createClient, createClientSync } from './client';
 export {
   ArgosOptions,
   ArgosConfig,
