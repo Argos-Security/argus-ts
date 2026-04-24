@@ -40,7 +40,8 @@ export function createNextMiddleware(options: NextMiddlewareOptions) {
     client,
     mode = 'async',
     excludePaths = DEFAULT_EXCLUDE_PATHS,
-    environmentId = clientConfig.environmentId,
+    // Use client's auto-detected environmentId (or passed value)
+    environmentId = client.getEnvironmentId(),
   } = options;
 
   return async (request: NextRequest) => {

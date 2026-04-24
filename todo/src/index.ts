@@ -23,18 +23,21 @@ if (!apiKey) {
   throw new Error('ARGUS_API_KEY environment variable is required');
 }
 
-const argusClient = new ArgosClient({ apiKey, baseURL });
-const argusMiddleware = createExpressMiddleware(argusClient, {
+const argusClient = new ArgosClient({ 
+  apiKey, 
+  baseURL,
+  autoBlockOnBlock: true,
+});
+const argosMiddleware = createExpressMiddleware(argusClient, {
   mode: 'sync',
   includeHeaders: true,
   includeBody: true,
   excludePaths: ['/health', '/metrics'],
-  autoBlockOnBlock: true,
-  checkBlocklist: false,
+  checkBlocklist: true,
 });
 
 app.use(express.json());
-app.use(argusMiddleware);
+app.use(argosMiddleware);
 const publicPath = path.join(__dirname, '..', 'public');
 app.use(express.static(publicPath));
 

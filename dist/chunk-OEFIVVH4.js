@@ -23,6 +23,8 @@ var ArgosClient = class {
   circuitOpen = false;
   eventQueue = [];
   queueLock = false;
+  flushTimer;
+  DEFAULT_FLUSH_INTERVAL = 5e3;
   constructor(options) {
     this.config = {
       apiKey: options.apiKey,
@@ -36,10 +38,42 @@ var ArgosClient = class {
       circuitBreakerThreshold: options.circuitBreakerThreshold ?? DEFAULT_CIRCUIT_BREAKER_THRESHOLD,
       circuitBreakerTimeout: options.circuitBreakerTimeout ?? DEFAULT_CIRCUIT_BREAKER_TIMEOUT,
       queueSize: options.queueSize ?? DEFAULT_QUEUE_SIZE,
+      flushInterval: options.flushInterval ?? this.DEFAULT_FLUSH_INTERVAL,
       autoBlockOnBlock: options.autoBlockOnBlock ?? false,
       autoBlockTTL: options.autoBlockTTL ?? 36e5,
-      trustedProxies: options.trustedProxies ?? []
+      trustedProxies: options.trustedProxies ?? [],
+      environmentId: options.environmentId ?? ""
     };
+    if (this.config.queueSize > 0) {
+      this.startAutoFlush(options.flushInterval ?? this.DEFAULT_FLUSH_INTERVAL);
+    }
+    if (!options.environmentId) {
+      this.detectEnvironmentId().catch((err) => {
+        console.warn("[Argos] Could not auto-detect environmentId:", err);
+      });
+    }
+  }
+  async detectEnvironmentId() {
+    try {
+      const url = new URL("/api/v1/me", this.config.baseURL);
+      const response = await fetch(url.toString(), {
+        method: "GET",
+        headers: this.getHeaders(),
+        signal: AbortSignal.timeout(this.config.timeout)
+      });
+      if (response.status === 200) {
+        const data = await response.json();
+        if (data.environment_id) {
+          this.config.environmentId = data.environment_id;
+          console.info("[Argos] Auto-detected environmentId:", this.config.environmentId);
+        }
+      }
+    } catch (error) {
+      console.warn("[Argos] Could not auto-detect environmentId:", error);
+    }
+  }
+  getEnvironmentId() {
+    return this.config.environmentId;
   }
   getConfig() {
     return this.config;
@@ -177,8 +211,10 @@ var ArgosClient = class {
     }
     const response = await this.request("POST", "/api/v1/ingest", data);
     response.id = response.event_id || response.id || response.ID || "unknown";
+    console.log("[Argos] Ingest response:", JSON.stringify(response), "autoBlockOnBlock:", this.config.autoBlockOnBlock);
     if (this.config.autoBlockOnBlock) {
       const verdict = (response.verdict || response.signal || "").toUpperCase();
+      console.log("[Argos] Verdict:", verdict, "client_ip:", metadata == null ? void 0 : metadata.client_ip, "env_id:", metadata == null ? void 0 : metadata.env_id);
       if (verdict === "BLOCK" && (metadata == null ? void 0 : metadata.client_ip) && (metadata == null ? void 0 : metadata.env_id)) {
         try {
           await this.blockIP(metadata.client_ip, metadata.env_id, "auto_blocked: ML verdict");
@@ -218,6 +254,18 @@ var ArgosClient = class {
       this.eventQueue.shift();
     }
     this.eventQueue.push({ payload, metadata });
+  }
+  /**
+   * Start auto-flushing the event queue at the specified interval.
+   */
+  startAutoFlush(interval) {
+    this.flushTimer = setInterval(async () => {
+      try {
+        await this.flushQueue();
+      } catch (error) {
+        console.error("[Argos] Auto-flush error:", error);
+      }
+    }, interval);
   }
   /**
    * Flush all queued events to the API.
@@ -363,9 +411,9 @@ var ArgosClient = class {
   /**
    * Close the client and release resources.
    */
-  close() {
-    this.eventQueue = [];
-  }
+  // close(): void {
+  //   this.eventQueue = [];
+  // }
 };
 function createClient(options) {
   return new ArgosClient(options);

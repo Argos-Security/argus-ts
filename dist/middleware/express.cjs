@@ -103,7 +103,8 @@ function createExpressMiddleware(client, options = {}) {
     excludePaths = DEFAULT_EXCLUDE_PATHS,
     identityHeader = "X-User-ID",
     checkBlocklist = true,
-    environmentId = clientConfig.environmentId
+    // Use client's auto-detected environmentId, or trigger detection
+    environmentId = client.getEnvironmentIdOrEmpty()
   } = options;
   return async (req, res, next) => {
     if (excludePaths.some((path) => req.path.startsWith(path))) {

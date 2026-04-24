@@ -53,7 +53,7 @@ export class ArgosClient {
   private flushTimer?: NodeJS.Timeout;
   private readonly DEFAULT_FLUSH_INTERVAL = 5000;
 
-  constructor(options: ArgosOptions) {
+constructor(options: ArgosOptions) {
     this.config = {
       apiKey: options.apiKey,
       baseURL: options.baseURL ?? DEFAULT_BASE_URL,
@@ -76,24 +76,49 @@ export class ArgosClient {
     if (this.config.queueSize > 0) {
       this.startAutoFlush(options.flushInterval ?? this.DEFAULT_FLUSH_INTERVAL);
     }
-  }
 
-  private startAutoFlush(interval: number): void {
-    this.flushTimer = setInterval(async () => {
-      try {
-        await this.flushQueue();
-      } catch (error) {
-        console.error('[Argos] Auto-flush error:', error);
-      }
-    }, interval);
-  }
-
-  public close(): void {
-    if (this.flushTimer) {
-      clearInterval(this.flushTimer);
-      this.flushTimer = undefined;
+    // Auto-detect environmentId if not provided (deferred)
+    if (!options.environmentId) {
+      this.detectEnvironmentId().catch(err => {
+        console.warn('[Argos] Could not auto-detect environmentId:', err);
+      });
     }
-    this.eventQueue = [];
+  }
+
+  private async detectEnvironmentId(): Promise<void> {
+    try {
+      const url = new URL('/api/v1/me', this.config.baseURL);
+      const response = await fetch(url.toString(), {
+        method: 'GET',
+        headers: this.getHeaders(),
+        signal: AbortSignal.timeout(this.config.timeout),
+      });
+
+      if (response.status === 200) {
+        const data = await response.json() as { environment_id?: string; organization_id?: string };
+        if (data.environment_id) {
+          this.config.environmentId = data.environment_id;
+          console.info('[Argos] Auto-detected environmentId:', this.config.environmentId);
+        }
+      }
+    } catch (error) {
+      console.warn('[Argos] Could not auto-detect environmentId:', error);
+    }
+  }
+
+  public getEnvironmentId(): string {
+    return this.config.environmentId;
+  }
+
+  /**
+   * Get environment ID synchronously, triggering detection if not available.
+   * Returns what we have (even if empty) - caller should handle empty case.
+   */
+  public getEnvironmentIdOrEmpty(): string {
+    if (!this.config.environmentId) {
+      this.detectEnvironmentId().catch(() => {});
+    }
+    return this.config.environmentId;
   }
 
   public getConfig(): Required<ArgosConfig> {
@@ -276,8 +301,10 @@ export class ArgosClient {
     response.id = response.event_id || response.id || response.ID || 'unknown';
 
     // Auto-block IP if verdict is BLOCK and auto-block is enabled
+    console.log('[Argos] Ingest response:', JSON.stringify(response), 'autoBlockOnBlock:', this.config.autoBlockOnBlock);
     if (this.config.autoBlockOnBlock) {
       const verdict = (response.verdict || response.signal || '').toUpperCase();
+      console.log('[Argos] Verdict:', verdict, 'client_ip:', metadata?.client_ip, 'env_id:', metadata?.env_id);
       if (verdict === 'BLOCK' && metadata?.client_ip && metadata?.env_id) {
         try {
           await this.blockIP(metadata.client_ip, metadata.env_id, 'auto_blocked: ML verdict');
@@ -326,6 +353,19 @@ export class ArgosClient {
     }
 
     this.eventQueue.push({ payload, metadata });
+  }
+
+  /**
+   * Start auto-flushing the event queue at the specified interval.
+   */
+  private startAutoFlush(interval: number): void {
+    this.flushTimer = setInterval(async () => {
+      try {
+        await this.flushQueue();
+      } catch (error) {
+        console.error('[Argos] Auto-flush error:', error);
+      }
+    }, interval);
   }
 
   /**

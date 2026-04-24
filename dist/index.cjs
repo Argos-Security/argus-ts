@@ -148,22 +148,44 @@ var ArgosClient = class {
     if (this.config.queueSize > 0) {
       this.startAutoFlush(options.flushInterval ?? this.DEFAULT_FLUSH_INTERVAL);
     }
-  }
-  startAutoFlush(interval) {
-    this.flushTimer = setInterval(async () => {
-      try {
-        await this.flushQueue();
-      } catch (error) {
-        console.error("[Argos] Auto-flush error:", error);
-      }
-    }, interval);
-  }
-  close() {
-    if (this.flushTimer) {
-      clearInterval(this.flushTimer);
-      this.flushTimer = void 0;
+    if (!options.environmentId) {
+      this.detectEnvironmentId().catch((err) => {
+        console.warn("[Argos] Could not auto-detect environmentId:", err);
+      });
     }
-    this.eventQueue = [];
+  }
+  async detectEnvironmentId() {
+    try {
+      const url = new URL("/api/v1/me", this.config.baseURL);
+      const response = await fetch(url.toString(), {
+        method: "GET",
+        headers: this.getHeaders(),
+        signal: AbortSignal.timeout(this.config.timeout)
+      });
+      if (response.status === 200) {
+        const data = await response.json();
+        if (data.environment_id) {
+          this.config.environmentId = data.environment_id;
+          console.info("[Argos] Auto-detected environmentId:", this.config.environmentId);
+        }
+      }
+    } catch (error) {
+      console.warn("[Argos] Could not auto-detect environmentId:", error);
+    }
+  }
+  getEnvironmentId() {
+    return this.config.environmentId;
+  }
+  /**
+   * Get environment ID synchronously, triggering detection if not available.
+   * Returns what we have (even if empty) - caller should handle empty case.
+   */
+  getEnvironmentIdOrEmpty() {
+    if (!this.config.environmentId) {
+      this.detectEnvironmentId().catch(() => {
+      });
+    }
+    return this.config.environmentId;
   }
   getConfig() {
     return this.config;
@@ -301,8 +323,10 @@ var ArgosClient = class {
     }
     const response = await this.request("POST", "/api/v1/ingest", data);
     response.id = response.event_id || response.id || response.ID || "unknown";
+    console.log("[Argos] Ingest response:", JSON.stringify(response), "autoBlockOnBlock:", this.config.autoBlockOnBlock);
     if (this.config.autoBlockOnBlock) {
       const verdict = (response.verdict || response.signal || "").toUpperCase();
+      console.log("[Argos] Verdict:", verdict, "client_ip:", metadata == null ? void 0 : metadata.client_ip, "env_id:", metadata == null ? void 0 : metadata.env_id);
       if (verdict === "BLOCK" && (metadata == null ? void 0 : metadata.client_ip) && (metadata == null ? void 0 : metadata.env_id)) {
         try {
           await this.blockIP(metadata.client_ip, metadata.env_id, "auto_blocked: ML verdict");
@@ -342,6 +366,18 @@ var ArgosClient = class {
       this.eventQueue.shift();
     }
     this.eventQueue.push({ payload, metadata });
+  }
+  /**
+   * Start auto-flushing the event queue at the specified interval.
+   */
+  startAutoFlush(interval) {
+    this.flushTimer = setInterval(async () => {
+      try {
+        await this.flushQueue();
+      } catch (error) {
+        console.error("[Argos] Auto-flush error:", error);
+      }
+    }, interval);
   }
   /**
    * Flush all queued events to the API.
@@ -566,7 +602,8 @@ function createExpressMiddleware(client, options = {}) {
     excludePaths = DEFAULT_EXCLUDE_PATHS,
     identityHeader = "X-User-ID",
     checkBlocklist = true,
-    environmentId = clientConfig.environmentId
+    // Use client's auto-detected environmentId, or trigger detection
+    environmentId = client.getEnvironmentIdOrEmpty()
   } = options;
   return async (req, res, next) => {
     if (excludePaths.some((path) => req.path.startsWith(path))) {
@@ -675,7 +712,8 @@ var createFastifyMiddleware = async (fastify, options) => {
     excludePaths = DEFAULT_EXCLUDE_PATHS2,
     identityHeader = "X-User-ID",
     checkBlocklist = true,
-    environmentId = clientConfig.environmentId
+    // Use client's auto-detected environmentId (or passed value)
+    environmentId = client.getEnvironmentId()
   } = options;
   fastify.addHook("preHandler", async (request, reply) => {
     if (excludePaths.some((path) => request.url.startsWith(path))) {
@@ -765,7 +803,8 @@ function createKoaMiddleware(options) {
     excludePaths = DEFAULT_EXCLUDE_PATHS3,
     identityHeader = "X-User-ID",
     checkBlocklist = true,
-    environmentId = clientConfig.environmentId
+    // Use client's auto-detected environmentId (or passed value)
+    environmentId = client.getEnvironmentId()
   } = options;
   return async (ctx, next) => {
     if (excludePaths.some((path) => ctx.path.startsWith(path))) {

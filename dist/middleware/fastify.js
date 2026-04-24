@@ -13,7 +13,8 @@ var createFastifyMiddleware = async (fastify, options) => {
     excludePaths = DEFAULT_EXCLUDE_PATHS,
     identityHeader = "X-User-ID",
     checkBlocklist = true,
-    environmentId = clientConfig.environmentId
+    // Use client's auto-detected environmentId (or passed value)
+    environmentId = client.getEnvironmentId()
   } = options;
   fastify.addHook("preHandler", async (request, reply) => {
     if (excludePaths.some((path) => request.url.startsWith(path))) {

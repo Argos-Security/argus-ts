@@ -38,29 +38,42 @@ var ArgosClient = class {
       circuitBreakerThreshold: options.circuitBreakerThreshold ?? DEFAULT_CIRCUIT_BREAKER_THRESHOLD,
       circuitBreakerTimeout: options.circuitBreakerTimeout ?? DEFAULT_CIRCUIT_BREAKER_TIMEOUT,
       queueSize: options.queueSize ?? DEFAULT_QUEUE_SIZE,
+      flushInterval: options.flushInterval ?? this.DEFAULT_FLUSH_INTERVAL,
       autoBlockOnBlock: options.autoBlockOnBlock ?? false,
       autoBlockTTL: options.autoBlockTTL ?? 36e5,
-      trustedProxies: options.trustedProxies ?? []
+      trustedProxies: options.trustedProxies ?? [],
+      environmentId: options.environmentId ?? ""
     };
     if (this.config.queueSize > 0) {
       this.startAutoFlush(options.flushInterval ?? this.DEFAULT_FLUSH_INTERVAL);
     }
-  }
-  startAutoFlush(interval) {
-    this.flushTimer = setInterval(async () => {
-      try {
-        await this.flushQueue();
-      } catch (error) {
-        console.error("[Argos] Auto-flush error:", error);
-      }
-    }, interval);
-  }
-  close() {
-    if (this.flushTimer) {
-      clearInterval(this.flushTimer);
-      this.flushTimer = void 0;
+    if (!options.environmentId) {
+      this.detectEnvironmentId().catch((err) => {
+        console.warn("[Argos] Could not auto-detect environmentId:", err);
+      });
     }
-    this.eventQueue = [];
+  }
+  async detectEnvironmentId() {
+    try {
+      const url = new URL("/api/v1/me", this.config.baseURL);
+      const response = await fetch(url.toString(), {
+        method: "GET",
+        headers: this.getHeaders(),
+        signal: AbortSignal.timeout(this.config.timeout)
+      });
+      if (response.status === 200) {
+        const data = await response.json();
+        if (data.environment_id) {
+          this.config.environmentId = data.environment_id;
+          console.info("[Argos] Auto-detected environmentId:", this.config.environmentId);
+        }
+      }
+    } catch (error) {
+      console.warn("[Argos] Could not auto-detect environmentId:", error);
+    }
+  }
+  getEnvironmentId() {
+    return this.config.environmentId;
   }
   getConfig() {
     return this.config;
@@ -384,9 +397,9 @@ var ArgosClient = class {
   /**
    * Close the client and release resources.
    */
-  close() {
-    this.eventQueue = [];
-  }
+  // close(): void {
+  //   this.eventQueue = [];
+  // }
 };
 function createClient(options) {
   return new ArgosClient(options);

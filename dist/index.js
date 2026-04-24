@@ -2,7 +2,7 @@ import {
   ArgosClient,
   argosClient,
   createClient
-} from "./chunk-56WXXV5J.js";
+} from "./chunk-IYPZILOW.js";
 import {
   ArgosAPIError,
   ArgosAuthenticationError,
@@ -86,7 +86,8 @@ function createExpressMiddleware(client, options = {}) {
     excludePaths = DEFAULT_EXCLUDE_PATHS,
     identityHeader = "X-User-ID",
     checkBlocklist = true,
-    environmentId = clientConfig.environmentId
+    // Use client's auto-detected environmentId, or trigger detection
+    environmentId = client.getEnvironmentIdOrEmpty()
   } = options;
   return async (req, res, next) => {
     if (excludePaths.some((path) => req.path.startsWith(path))) {
@@ -195,7 +196,8 @@ var createFastifyMiddleware = async (fastify, options) => {
     excludePaths = DEFAULT_EXCLUDE_PATHS2,
     identityHeader = "X-User-ID",
     checkBlocklist = true,
-    environmentId = clientConfig.environmentId
+    // Use client's auto-detected environmentId (or passed value)
+    environmentId = client.getEnvironmentId()
   } = options;
   fastify.addHook("preHandler", async (request, reply) => {
     if (excludePaths.some((path) => request.url.startsWith(path))) {
@@ -285,7 +287,8 @@ function createKoaMiddleware(options) {
     excludePaths = DEFAULT_EXCLUDE_PATHS3,
     identityHeader = "X-User-ID",
     checkBlocklist = true,
-    environmentId = clientConfig.environmentId
+    // Use client's auto-detected environmentId (or passed value)
+    environmentId = client.getEnvironmentId()
   } = options;
   return async (ctx, next) => {
     if (excludePaths.some((path) => ctx.path.startsWith(path))) {

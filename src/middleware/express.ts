@@ -14,7 +14,7 @@ export interface ExpressMiddlewareOptions {
   excludePaths?: string[];
   identityHeader?: string;
   checkBlocklist?: boolean;
-  environmentId?: string;
+  environmentId?: string;  // Optional now - auto-detected if not provided
 }
 
 const DEFAULT_EXCLUDE_PATHS = ['/health', '/metrics', '/_health'];
@@ -31,7 +31,8 @@ export function createExpressMiddleware(
     excludePaths = DEFAULT_EXCLUDE_PATHS,
     identityHeader = 'X-User-ID',
     checkBlocklist = true,
-    environmentId = clientConfig.environmentId,
+    // Use client's auto-detected environmentId, or trigger detection
+    environmentId = client.getEnvironmentIdOrEmpty(),
   } = options;
 
   return async (req: Request, res: Response, next: NextFunction) => {

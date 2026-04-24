@@ -1,253 +1,295 @@
 # Argos Security SDK
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@argos.dev/sdk">
-    <img src="https://img.shields.io/npm/v/@argos.dev/sdk.svg" alt="npm Version">
+  <a href="https://www.npmjs.com/package/argos-sdk">
+    <img src="https://img.shields.io/npm/v/argos-sdk.svg" alt="npm Version">
   </a>
-  <a href="https://www.npmjs.com/package/@argos.dev/sdk">
-    <img src="https://img.shields.io/npm/dm/@argos.dev/sdk.svg" alt="npm Downloads">
+  <a href="https://www.npmjs.com/package/argos-sdk">
+    <img src="https://img.shields.io/npm/dm/argos-sdk.svg" alt="npm Downloads">
   </a>
   <a href="https://opensource.org/licenses/MIT">
-    <img src="https://img.shields.io/npm/l/@argos.dev/sdk.svg" alt="License: MIT">
+    <img src="https://img.shields.io/npm/l/argos-sdk.svg" alt="License: MIT">
   </a>
 </p>
 
-A production-grade TypeScript/JavaScript SDK for real-time threat detection and fraud prevention. Argos monitors every request, scores risk using ML models, and lets you block threats instantly or asynchronously.
+A production-grade TypeScript/JavaScript SDK for real-time threat detection and fraud prevention. Argos monitors every request, scores risk using ML models, and blocks malicious traffic automatically.
 
 ## Features
 
 - **AI-Powered Detection**: ML models analyze requests in real-time and return risk scores
-- **Zero Latency Option**: Async mode queues events without blocking your application
-- **Sync Enforcement**: Block malicious requests before they reach your business logic
+- **Sync & Async Modes**: Block malicious requests instantly or queue events for peak traffic
+- **Auto-Block**: Automatically add malicious IPs to blocklist when ML returns BLOCK verdict
 - **Framework Middleware**: Drop-in middleware for Express, Fastify, Koa, and Next.js
+- **Auto-Detection**: Environment ID auto-detected from API key (no manual config needed)
 - **Circuit Breaker**: Built-in resilience with automatic recovery
-- **Retry Logic**: Exponential backoff with jitter for failed requests
-- **Blocklist Management**: Programmatic IP and user blocking
-- **High Throughput**: Event queuing for peak traffic scenarios
+- **Blocklist Check**: Check blocklist before processing (fail-fast)
 
 ## Installation
 
 ```bash
-npm install @argos.dev/sdk
+# Install the SDK
+npm install argos-sdk
 
-# With framework support
-npm install @argos.dev/sdk express   # Express
-npm install @argos.dev/sdk fastify  # Fastify
-npm install @argos.dev/sdk koa      # Koa
-npm install @argos.dev/sdk next     # Next.js
+# With framework (optional)
+npm install argos-sdk express   # For Express middleware
+npm install argos-sdk fastify  # For Fastify middleware
+npm install argos-sdk koa     # For Koa middleware
 ```
 
 ## Quick Start
 
-```typescript
-import { createClient } from '@argos.dev/sdk';
-
-const client = createClient({
-  apiKey: 'your-api-key',
-});
-
-const event = await client.ingest({
-  event_type: 'login',
-  user_id: 'user123',
-  ip_address: '192.168.1.1',
-  status: 'success'
-});
-
-if (event.signal === 'BLOCK') {
-  console.log('Threat detected! Block this request.');
-} else {
-  console.log('Request allowed.');
-}
-```
-
-## Configuration
+### 1. Create a Client
 
 ```typescript
-import { createClient, ArgosClient, ArgosOptions } from '@argos.dev/sdk';
+import { ArgosClient } from 'argos-sdk';
 
-const client = createClient({
-  apiKey: 'your-api-key',
-  timeout: 30000,
-  maxRetries: 3,
-  retryStrategy: 'exponential',
-  retryBaseDelay: 500,
-  retryMaxDelay: 30000,
-  retryJitter: true,
-  circuitBreakerThreshold: 5,
-  circuitBreakerTimeout: 60000,
-  queueSize: 1000,
-  autoBlockOnBlock: false,
-  autoBlockTTL: 3600000,
-  trustedProxies: ['10.0.0.0/8'],
+const client = new ArgosClient({
+  apiKey: process.env.ARGOS_API_KEY!,
+  baseURL: 'https://api.argos.io', // or your self-hosted URL
 });
 ```
 
-### Configuration Options
+The SDK will auto-detect your `environmentId` from the API key. No manual configuration needed!
+
+### 2. Add Middleware (Express Example)
+
+```typescript
+import express from 'express';
+import { ArgosClient, createExpressMiddleware } from 'argos-sdk';
+
+const app = express();
+
+// Create client with auto-block enabled
+const client = new ArgosClient({
+  apiKey: process.env.ARGUS_API_KEY!,
+});
+
+// Create middleware (sync mode blocks malicious requests)
+app.use(createExpressMiddleware(client, {
+  mode: 'sync',          // 'sync' blocks requests, 'async' queues
+  checkBlocklist: true,  // Check blocklist BEFORE processing (recommended)
+  includeHeaders: true,
+  includeBody: true,
+}));
+
+app.get('/api/protected', (req, res) => {
+  res.json({ message: 'Protected by Argos!' });
+});
+
+app.listen(3000);
+```
+
+### 3. That's It!
+
+All requests will now be:
+1. Checked against blocklist → 403 if blocked
+2. Analyzed by ML → BLOCK verdict triggers auto-block
+3. Auto-blocked IPs are added to blocklist automatically
+
+## Auto-Block Configuration
+
+Enable automatic IP blocking when ML returns a BLOCK verdict:
+
+```typescript
+const client = new ArgosClient({
+  apiKey: process.env.ARGUS_API_KEY!,
+  autoBlockOnBlock: true,    // Auto-block when ML returns BLOCK
+  autoBlockTTL: 3600000,    // Block duration in ms (default: 1 hour)
+});
+```
+
+When `autoBlockOnBlock` is enabled:
+- Any request with BLOCK verdict will auto-add the client's IP to the blocklist
+- Subsequent requests from that IP get 403 before processing
+
+## Configuration Options
+
+```typescript
+const client = new ArgosClient({
+  apiKey: 'required-your-api-key',
+  baseURL: 'https://api.argos.io',        // Default: https://argos-api.tachynoix.net
+  timeout: 30000,                    // Request timeout (ms)
+  maxRetries: 3,                   // Retry attempts
+  retryStrategy: 'exponential',      // 'exponential', 'linear', 'none'
+  autoBlockOnBlock: false,            // Auto-block IPs on BLOCK verdict
+  autoBlockTTL: 3600000,             // Auto-block duration (ms)
+  environmentId: 'optional',         // Auto-detected if not provided
+  trustedProxies: [],               // Trusted proxy CIDRs
+});
+```
+
+### All Options
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `apiKey` | `string` | Required | Your Argos API key |
+| `baseURL` | `string` | `https://argos-api.tachynoix.net` | API endpoint |
 | `timeout` | `number` | `30000` | Request timeout in ms |
 | `maxRetries` | `number` | `3` | Maximum retry attempts |
-| `retryStrategy` | `string` | `"exponential"` | Retry strategy: `exponential`, `linear`, or `none` |
-| `retryBaseDelay` | `number` | `500` | Base delay in ms |
-| `retryMaxDelay` | `number` | `30000` | Maximum delay cap in ms |
-| `retryJitter` | `boolean` | `true` | Add random jitter to delays |
-| `circuitBreakerThreshold` | `number` | `5` | Failures before opening circuit |
-| `circuitBreakerTimeout` | `number` | `60000` | ms before attempting recovery |
-| `queueSize` | `number` | `1000` | Maximum queued events |
-| `autoBlockOnBlock` | `boolean` | `false` | Auto-block IP on BLOCK verdict |
-| `autoBlockTTL` | `number` | `3600000` | TTL for auto-blocked IPs (ms) |
+| `autoBlockOnBlock` | `boolean` | `false` | Auto-block IP when ML returns BLOCK |
+| `autoBlockTTL` | `number` | `3600000` | Auto-block duration (ms) |
+| `environmentId` | `string` | Auto-detected | Your environment ID |
 | `trustedProxies` | `string[]` | `[]` | Trusted proxy CIDRs |
 
-## Core API
-
-### Ingesting Events
+## Middleware Options
 
 ```typescript
-const event = await client.ingest(
-  {
-    event_type: 'login',
-    user_id: 'user123',
-    ip_address: '192.168.1.1',
-    status: 'success',
-  },
-  {
-    externalID: 'req_123',
-    sessionID: 'sess_456',
-    environment_id: 'env_789',
-  }
-);
-
-console.log(event.id);
-console.log(event.signal);
-console.log(event.anomaly_score);
+const middleware = createExpressMiddleware(client, {
+  mode: 'sync',              // 'sync' = block bad requests, 'async' = queue
+  checkBlocklist: true,       // Check blocklist BEFORE ingest (recommended!)
+  includeHeaders: true,      // Include request headers in event
+  includeBody: false,      // Include request body in event
+  excludePaths: ['/health', '/metrics', '/_health'], // Skip these paths
+  identityHeader: 'X-User-ID', // Header to extract user ID from
+});
 ```
 
-### Batch Ingestion
+### Mode Explanation
 
-```typescript
-const events = await client.ingestBatch(
-  [
-    { event_type: 'login', user_id: 'user1' },
-    { event_type: 'login', user_id: 'user2' },
-    { event_type: 'login', user_id: 'user3' },
-  ],
-  [
-    { externalID: 'req_1', environment_id: 'env_1' },
-    { externalID: 'req_2', environment_id: 'env_1' },
-    { externalID: 'req_3', environment_id: 'env_1' },
-  ]
-);
-```
+| Mode | Behavior |
+|------|---------|
+| `sync` | Waits for ML decision, blocks if BLOCK verdict |
+| `async` | Queues event, returns immediately (verdict available later via WebSocket) |
 
-### Getting Decisions
+### checkBlocklist Option
 
-```typescript
-const decision = await client.getDecision(eventId);
+When `checkBlocklist: true` (recommended):
+1. Check if client IP is already blocked → 403 immediately
+2. If not blocked, send to ML for analysis
+3. If BLOCK verdict and `autoBlockOnBlock: true`, auto-block the IP
+4. Next request from that IP gets blocked before ML analysis
 
-console.log(decision.verdict);
-console.log(decision.reason);
+This provides **two layers of protection**:
+- Layer 1: Already blocked IPs get rejected fast (no ML call)
+- Layer 2: New threats get ML analysis AND auto-blocked for next time
 
-if (decision.verdict === 'block') {
-  console.log('Request blocked!');
-}
-```
-
-## Blocklist Management
-
-```typescript
-const [blocked, reason] = await client.isBlocked('192.168.1.1');
-if (blocked) {
-  console.log(`IP blocked: ${reason}`);
-}
-
-const [userBlocked, userReason] = await client.isUserBlocked('user123');
-if (userBlocked) {
-  console.log(`User blocked: ${userReason}`);
-}
-
-const status = await client.checkAccess(ip, userId);
-
-const entry = await client.blockIP('192.168.1.1', 'env_123', 'Malicious activity');
-await client.unblock(entry.id);
-```
-
-## Event Queuing
-
-```typescript
-for (const request of requests) {
-  client.queueEvent(
-    { event_type: 'request', path: request.url },
-    { externalID: request.id, environment_id: 'env_123' }
-  );
-}
-
-const events = await client.flushQueue();
-```
-
-## Framework Middleware
+## Framework Examples
 
 ### Express
 
 ```typescript
 import express from 'express';
-import { createClient, createExpressMiddleware } from '@argos.dev/sdk';
+import { ArgosClient, createExpressMiddleware } from 'argos-sdk';
 
 const app = express();
-const client = createClient({ apiKey: 'your-api-key' });
+const client = new ArgosClient({ apiKey: 'your-api-key' });
 
-app.use(createExpressMiddleware(client, { mode: 'async' }));
+app.use(createExpressMiddleware(client, {
+  mode: 'sync',
+  checkBlocklist: true,
+}));
 
-app.get('/protected', (req, res) => {
-  res.json({ message: 'Protected by Argos!' });
-});
+app.get('/', (req, res) => res.send('Protected!'));
 ```
 
 ### Fastify
 
 ```typescript
 import Fastify from 'fastify';
-import { createClient, createFastifyMiddleware } from '@argos.dev/sdk';
+import { ArgosClient, createFastifyMiddleware } from 'argos-sdk';
 
 const app = Fastify();
-const client = createClient({ apiKey: 'your-api-key' });
+const client = new ArgosClient({ apiKey: 'your-api-key' });
 
-await app.register(createFastifyMiddleware, { client, mode: 'async' });
+await app.register(createFastifyMiddleware, {
+  client,
+  mode: 'sync',
+  checkBlocklist: true,
+});
 ```
 
 ### Koa
 
 ```typescript
 import Koa from 'koa';
-import { createClient, createKoaMiddleware } from '@argos.dev/sdk';
+import { ArgosClient, createKoaMiddleware } from 'argos-sdk';
 
 const app = new Koa();
-const client = createClient({ apiKey: 'your-api-key' });
+const client = new ArgosClient({ apiKey: 'your-api-key' });
 
-app.use(createKoaMiddleware({ client, mode: 'async' }));
+app.use(createKoaMiddleware({ client, mode: 'sync', checkBlocklist: true }));
 ```
 
 ### Next.js
 
 ```typescript
 // middleware.ts
-import { createClient, createNextMiddleware } from '@argos.dev/sdk';
+import { ArgosClient, createNextMiddleware } from 'argos-sdk';
 
-const client = createClient({ apiKey: process.env.ARGOS_API_KEY! });
+const client = new ArgosClient({ apiKey: process.env.ARGUS_API_KEY! });
 
-export default createNextMiddleware({ client, mode: 'async' });
+export default createNextMiddleware({ client, mode: 'sync' });
 ```
 
-### Middleware Options
+## Programmatic Usage
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `mode` | `string` | `"async"` | `"sync"` waits for decision, `"async"` queues |
-| `includeHeaders` | `boolean` | `true` | Include request headers |
-| `includeBody` | `boolean` | `false` | Include request body |
-| `excludePaths` | `string[]` | `["/health", "/metrics"]` | Paths to skip |
-| `identityHeader` | `string` | `"X-User-ID"` | Header for user ID |
+### Ingest an Event
+
+```typescript
+const event = await client.ingest({
+  event_type: 'login',
+  user_id: 'user123',
+  ip_address: '192.168.1.1',
+  status: 'success',
+});
+
+if (event.signal === 'BLOCK') {
+  console.log('Threat detected:', event.reason);
+}
+```
+
+### Check Blocklist
+
+```typescript
+const result = await client.isBlocked('192.168.1.1');
+if (result.blocked) {
+  console.log('IP blocked:', result.reason);
+}
+```
+
+### Manual Block
+
+```typescript
+const entry = await client.blockIP('192.168.1.1', environmentId, 'Manual block reason');
+await client.unblock(entry.id);
+```
+
+### Get Environment ID
+
+```typescript
+const envId = client.getEnvironmentId();
+console.log('Environment:', envId);
+```
+
+## Auto-Detection
+
+The SDK automatically detects your `environmentId` by calling `/api/v1/me` with your API key. This happens asynchronously on first request.
+
+If you need it synchronously, you can:
+
+```typescript
+// Option 1: Pass it manually
+const client = new ArgosClient({
+  apiKey: 'your-key',
+  environmentId: 'env_123',  // From dashboard
+});
+
+// Option 2: Get it after detection
+await client.detectEnvironmentId();  // Returns Promise
+const envId = client.getEnvironmentId();
+```
+
+## Response Headers
+
+When using middleware, responses include Argos headers:
+
+```
+X-Argos-Verdict: block
+X-Argos-Reason: sqli
+```
+
+- `X-Argos-Verdict`: `allow` or `block`
+- `X-Argos-Reason`: Block reason (e.g., `anomaly_score=0.85`, `sqli`)
 
 ## Error Handling
 
@@ -257,9 +299,8 @@ import {
   ArgosAPIError,
   ArgosAuthenticationError,
   ArgosRateLimitError,
-  ArgosTimeoutError,
   ArgosCircuitOpenError,
-} from '@argos.dev/sdk';
+} from 'argos-sdk';
 
 try {
   const event = await client.ingest({...});
@@ -267,102 +308,17 @@ try {
   if (e instanceof ArgosAuthenticationError) {
     console.log('Invalid API key');
   } else if (e instanceof ArgosRateLimitError) {
-    console.log(`Rate limited. Retry after ${e.retryAfter}s`);
+    console.log('Rate limited. Retry after:', e.retryAfter);
   } else if (e instanceof ArgosCircuitOpenError) {
     console.log('Argos unavailable (circuit open)');
   }
 }
 ```
 
-### Error Types
+## TypeScript
 
-| Error | Description |
-|-------|-------------|
-| `ArgosError` | Base exception for all Argos errors |
-| `ArgosAPIError` | Non-2xx API responses |
-| `ArgosAuthenticationError` | Invalid API key (401) |
-| `ArgosRateLimitError` | Rate limit exceeded (429), includes `retryAfter` |
-| `ArgosTimeoutError` | Request timeout |
-| `ArgosCircuitOpenError` | Circuit breaker is open |
-| `ArgosValidationError` | Invalid request data |
-
-## Advanced Features
-
-### Circuit Breaker
-
-```typescript
-const client = createClient({
-  apiKey: 'your-api-key',
-  circuitBreakerThreshold: 5,
-  circuitBreakerTimeout: 60000,
-});
-
-try {
-  const event = await client.ingest({...});
-} catch (e) {
-  if (e instanceof ArgosCircuitOpenError) {
-    console.log('Argos temporarily unavailable');
-  }
-}
-```
-
-### Auto-Block
-
-```typescript
-const client = createClient({
-  apiKey: 'your-api-key',
-  autoBlockOnBlock: true,
-  autoBlockTTL: 3600000,
-});
-
-await client.ingest(
-  { event_type: 'login', ip_address: '192.168.1.1' },
-  { client_ip: '192.168.1.1', env_id: 'env_123' }
-);
-```
-
-### Trusted Proxies
-
-```typescript
-const client = createClient({
-  apiKey: 'your-api-key',
-  trustedProxies: ['10.0.0.0/8', '172.16.0.0/12'],
-});
-```
-
-### Proxy Mode
-
-```typescript
-const response = await client.proxy({
-  url: 'https://api.example.com/data',
-  method: 'GET',
-  headers: { 'Authorization': 'Bearer token' },
-});
-
-if (response.argos.blocked) {
-  console.log('Blocked by Argos');
-}
-```
-
-## Response Headers
-
-When using middleware, responses include Argos headers:
-
-```
-X-Argos-Verdict: block
-X-Argos-Reason: anomaly_score=0.85
-```
-
-## TypeScript / JavaScript
-
-This SDK is written in TypeScript and provides full type definitions out of the box.
+This SDK is written in TypeScript with full type definitions included.
 
 ## License
 
 MIT License - see [LICENSE](LICENSE) for details.
-
-## Support
-
-- Documentation: https://docs.argos.dev
-- Issues: https://github.com/argosdev/argos-ts/issues
-- Email: team@tachynoix.net

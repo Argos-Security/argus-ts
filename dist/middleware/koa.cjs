@@ -103,7 +103,8 @@ function createKoaMiddleware(options) {
     excludePaths = DEFAULT_EXCLUDE_PATHS,
     identityHeader = "X-User-ID",
     checkBlocklist = true,
-    environmentId = clientConfig.environmentId
+    // Use client's auto-detected environmentId (or passed value)
+    environmentId = client.getEnvironmentId()
   } = options;
   return async (ctx, next) => {
     if (excludePaths.some((path) => ctx.path.startsWith(path))) {

@@ -2,7 +2,7 @@ import {
   ArgosClient,
   argosClient,
   createClient
-} from "./chunk-56WXXV5J.js";
+} from "./chunk-IYPZILOW.js";
 import "./chunk-RYVGYMZA.js";
 export {
   ArgosClient,

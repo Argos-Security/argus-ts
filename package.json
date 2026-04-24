@@ -48,7 +48,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsup",
+    "build": "tsup src/index.ts src/client.ts src/types.ts --format cjs,esm --outDir dist && tsup src/middleware/express.ts src/middleware/koa.ts src/middleware/fastify.ts --format cjs,esm --outDir dist/middleware",
     "dev": "tsup --watch",
     "test": "vitest",
     "lint": "eslint src/",
