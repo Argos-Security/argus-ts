@@ -1,23 +1,711 @@
-import {
-  ArgosClient,
-  argosClient,
-  createClient,
-  createClientSync
-} from "./chunk-3NKT2QCE.js";
-import {
-  ArgosAPIError,
-  ArgosAuthenticationError,
-  ArgosCircuitOpenError,
-  ArgosError,
-  ArgosRateLimitError,
-  ArgosTimeoutError,
-  ArgosValidationError,
-  isAllowed,
-  isBlocked,
-  isPending
-} from "./chunk-RYVGYMZA.js";
+// src/argos/core/circuit.ts
+var CircuitOpenError = class extends Error {
+  constructor(message = "Circuit breaker is open") {
+    super(message);
+    this.name = "CircuitOpenError";
+  }
+};
+var CircuitBreaker = class {
+  constructor(config = { threshold: 5, timeout: 6e4 }) {
+    this.config = config;
+  }
+  failureCount = 0;
+  lastFailureTime = 0;
+  circuitOpen = false;
+  isOpen() {
+    if (!this.circuitOpen) return false;
+    if (this.lastFailureTime) {
+      const elapsed = Date.now() - this.lastFailureTime;
+      if (elapsed > this.config.timeout) {
+        console.log("[Argos] Circuit breaker: attempting reset");
+        this.circuitOpen = false;
+        this.failureCount = 0;
+        return false;
+      }
+    }
+    return true;
+  }
+  recordSuccess() {
+    this.failureCount = 0;
+    this.circuitOpen = false;
+  }
+  recordFailure() {
+    this.failureCount++;
+    this.lastFailureTime = Date.now();
+    if (this.failureCount >= this.config.threshold) {
+      this.circuitOpen = true;
+      console.warn(`[Argos] Circuit breaker opened after ${this.failureCount} failures`);
+    }
+  }
+  get failureCountValue() {
+    return this.failureCount;
+  }
+  reset() {
+    this.failureCount = 0;
+    this.circuitOpen = false;
+    this.lastFailureTime = 0;
+  }
+};
 
-// src/utils/ip.ts
+// src/argos/core/retry.ts
+var RetryStrategy = /* @__PURE__ */ ((RetryStrategy2) => {
+  RetryStrategy2["NONE"] = "none";
+  RetryStrategy2["EXPONENTIAL"] = "exponential";
+  RetryStrategy2["LINEAR"] = "linear";
+  return RetryStrategy2;
+})(RetryStrategy || {});
+var RetryCalculator = class {
+  constructor(config) {
+    this.config = config;
+  }
+  calculateDelay(attempt) {
+    let delay;
+    if (this.config.strategy === "linear" /* LINEAR */) {
+      delay = this.config.baseDelay * attempt;
+    } else if (this.config.strategy === "exponential" /* EXPONENTIAL */) {
+      delay = this.config.baseDelay * Math.pow(2, attempt - 1);
+    } else {
+      delay = this.config.baseDelay;
+    }
+    delay = Math.min(delay, this.config.maxDelay);
+    if (this.config.jitter) {
+      delay = delay * (0.5 + Math.random() * 0.5);
+    }
+    return delay;
+  }
+};
+function calculateDelay(attempt, strategy = "exponential" /* EXPONENTIAL */, baseDelay = 500, maxDelay = 3e4, jitter = true) {
+  const calc = new RetryCalculator({
+    strategy,
+    baseDelay,
+    maxDelay,
+    jitter,
+    maxRetries: 3
+  });
+  return calc.calculateDelay(attempt);
+}
+
+// src/argos/core/transport.ts
+var TransportError = class extends Error {
+  constructor(message, statusCode, response) {
+    super(message);
+    this.statusCode = statusCode;
+    this.response = response;
+    this.name = "TransportError";
+  }
+};
+var HTTPTransport = class {
+  constructor(config) {
+    this.config = config;
+  }
+  async request(method, endpoint, jsonData, params) {
+    const url = new URL(endpoint, this.config.baseURL);
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        url.searchParams.append(key, value);
+      });
+    }
+    const response = await fetch(url.toString(), {
+      method,
+      headers: this.config.headers,
+      body: jsonData ? JSON.stringify(jsonData) : void 0,
+      signal: AbortSignal.timeout(this.config.timeout)
+    });
+    const body = await response.text();
+    const headers = {};
+    response.headers.forEach((value, key) => {
+      headers[key] = value;
+    });
+    if (!response.ok) {
+      throw new TransportError(
+        `Transport error: ${response.status}`,
+        response.status,
+        body
+      );
+    }
+    return JSON.parse(body);
+  }
+  async get(endpoint, params) {
+    return this.request("GET", endpoint, void 0, params);
+  }
+  async post(endpoint, jsonData) {
+    return this.request("POST", endpoint, jsonData);
+  }
+  async delete(endpoint) {
+    return this.request("DELETE", endpoint);
+  }
+};
+
+// src/argos/core/blocklist.ts
+var BlocklistManager = class {
+  constructor(requestFn) {
+    this.requestFn = requestFn;
+  }
+  async isBlocked(ip) {
+    const response = await this.requestFn(
+      "GET",
+      "/api/v1/admin/blocklist/ip/check",
+      void 0,
+      { ip }
+    );
+    return { blocked: response.blocked, reason: response.reason };
+  }
+  async isUserBlocked(userId) {
+    const response = await this.requestFn(
+      "GET",
+      "/api/v1/admin/blocklist/user/check",
+      void 0,
+      { user_id: userId }
+    );
+    return { blocked: response.blocked, reason: response.reason };
+  }
+  async getAll() {
+    const response = await this.requestFn("GET", "/api/v1/admin/blocklist");
+    return response;
+  }
+  async blockIP(ip, environmentId, reason) {
+    const data = {
+      type: "ip",
+      value: ip,
+      environment_id: environmentId
+    };
+    if (reason) {
+      data.reason = reason;
+    }
+    return this.requestFn("POST", "/api/v1/admin/blocklist", data);
+  }
+  async blockUser(userId, environmentId, reason) {
+    const data = {
+      type: "user",
+      value: userId,
+      environment_id: environmentId
+    };
+    if (reason) {
+      data.reason = reason;
+    }
+    return this.requestFn("POST", "/api/v1/admin/blocklist", data);
+  }
+  async unblock(entryId) {
+    await this.requestFn("DELETE", `/api/v1/admin/blocklist/${entryId}`);
+  }
+  async checkAccess(ip, userId) {
+    const status = {
+      ip_blocked: false,
+      ip_reason: "",
+      user_blocked: false,
+      user_reason: "",
+      blocked: false,
+      block_reason: ""
+    };
+    if (ip) {
+      const result = await this.isBlocked(ip);
+      if (result.blocked) {
+        status.ip_blocked = true;
+        status.ip_reason = result.reason;
+        status.blocked = true;
+        status.block_reason = result.reason;
+      }
+    }
+    if (userId) {
+      const result = await this.isUserBlocked(userId);
+      if (result.blocked) {
+        status.user_blocked = true;
+        status.user_reason = result.reason;
+        status.blocked = true;
+        if (!status.block_reason) {
+          status.block_reason = result.reason;
+        } else {
+          status.block_reason = `${status.block_reason}; ${result.reason}`;
+        }
+      }
+    }
+    return status;
+  }
+};
+
+// src/argos/utils/errors.ts
+var ArgosError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "ArgosError";
+  }
+};
+var ArgosAPIError = class extends ArgosError {
+  statusCode;
+  response;
+  constructor(message, statusCode, response) {
+    super(message);
+    this.name = "ArgosAPIError";
+    this.statusCode = statusCode;
+    this.response = response;
+  }
+};
+var ArgosAuthenticationError = class extends ArgosAPIError {
+  constructor(message, statusCode, response) {
+    super(message, statusCode, response);
+    this.name = "ArgosAuthenticationError";
+  }
+};
+var ArgosRateLimitError = class extends ArgosAPIError {
+  retryAfter;
+  constructor(message, statusCode, response, retryAfter) {
+    super(message, statusCode, response);
+    this.name = "ArgosRateLimitError";
+    this.retryAfter = retryAfter;
+  }
+};
+var ArgosTimeoutError = class extends ArgosError {
+  constructor(message) {
+    super(message);
+    this.name = "ArgosTimeoutError";
+  }
+};
+var ArgosCircuitOpenError = class extends ArgosError {
+  constructor(message = "Circuit breaker is open") {
+    super(message);
+    this.name = "ArgosCircuitOpenError";
+  }
+};
+var ArgosValidationError = class extends ArgosError {
+  constructor(message) {
+    super(message);
+    this.name = "ArgosValidationError";
+  }
+};
+
+// src/argos/models/decision.ts
+function isAllowed(decision) {
+  return decision.verdict === "allow";
+}
+function isBlocked(decision) {
+  return decision.verdict === "block";
+}
+function isPending(decision) {
+  return decision.verdict === "pending";
+}
+
+// src/argos/models/event.ts
+var Event = class {
+  id;
+  eventId;
+  sessionId;
+  environmentId;
+  time;
+  payload;
+  session;
+  environment;
+  decision;
+  investigations;
+  signal;
+  anomalyScore;
+  constructor(data) {
+    this.id = data.id ?? data.event_id ?? null;
+    this.eventId = data.event_id ?? null;
+    this.sessionId = data.session_id ?? null;
+    this.environmentId = data.environment_id ?? null;
+    this.time = data.time ?? null;
+    this.payload = data.payload ?? null;
+    this.session = data.session ?? null;
+    this.environment = data.environment ?? null;
+    this.decision = data.decision ?? null;
+    this.investigations = data.investigations ?? null;
+    const rawSignal = data.signal ?? data["verdict"];
+    this.signal = rawSignal ?? null;
+    this.anomalyScore = data.anomaly_score ?? null;
+  }
+  get verdict() {
+    return this.signal ?? "pending";
+  }
+  get eventType() {
+    if (this.payload && typeof this.payload === "object") {
+      return this.payload.event_type ?? "unknown";
+    }
+    return "unknown";
+  }
+};
+function normalizeEventResponse(data) {
+  return new Event({
+    id: data.id ?? data.event_id,
+    event_id: data.event_id,
+    session_id: data.session_id ?? data.sessionID,
+    environment_id: data.environment_id ?? data.environmentID,
+    time: data.time ?? data.created_at ?? data.Time,
+    payload: data.payload,
+    anomaly_score: data.anomaly_score,
+    signal: data.signal ?? data.verdict
+  });
+}
+
+// src/argos/client.ts
+var DEFAULT_BASE_URL = "https://argos-api.tachyonix.net";
+var DEFAULT_TIMEOUT = 3e4;
+var DEFAULT_MAX_RETRIES = 3;
+var DEFAULT_RETRY_BASE_DELAY = 500;
+var DEFAULT_RETRY_MAX_DELAY = 3e4;
+var DEFAULT_CIRCUIT_BREAKER_THRESHOLD = 5;
+var DEFAULT_CIRCUIT_BREAKER_TIMEOUT = 6e4;
+var DEFAULT_QUEUE_SIZE = 1e3;
+var ArgosClient = class _ArgosClient {
+  config;
+  circuitBreaker;
+  retryCalculator;
+  eventQueue = [];
+  flushTimer;
+  DEFAULT_FLUSH_INTERVAL = 5e3;
+  constructor(options) {
+    this.config = {
+      apiKey: options.apiKey,
+      baseURL: options.baseURL ?? DEFAULT_BASE_URL,
+      timeout: options.timeout ?? DEFAULT_TIMEOUT,
+      maxRetries: options.maxRetries ?? DEFAULT_MAX_RETRIES,
+      retryStrategy: options.retryStrategy ?? "exponential",
+      retryBaseDelay: options.retryBaseDelay ?? DEFAULT_RETRY_BASE_DELAY,
+      retryMaxDelay: options.retryMaxDelay ?? DEFAULT_RETRY_MAX_DELAY,
+      retryJitter: options.retryJitter ?? true,
+      circuitBreakerThreshold: options.circuitBreakerThreshold ?? DEFAULT_CIRCUIT_BREAKER_THRESHOLD,
+      circuitBreakerTimeout: options.circuitBreakerTimeout ?? DEFAULT_CIRCUIT_BREAKER_TIMEOUT,
+      queueSize: options.queueSize ?? DEFAULT_QUEUE_SIZE,
+      flushInterval: options.flushInterval ?? this.DEFAULT_FLUSH_INTERVAL,
+      autoBlockOnBlock: options.autoBlockOnBlock ?? false,
+      autoBlockTTL: options.autoBlockTTL ?? 36e5,
+      trustedProxies: options.trustedProxies ?? [],
+      environmentId: options.environmentId ?? ""
+    };
+    this.circuitBreaker = new CircuitBreaker({
+      threshold: this.config.circuitBreakerThreshold,
+      timeout: this.config.circuitBreakerTimeout
+    });
+    this.retryCalculator = new RetryCalculator({
+      strategy: this.config.retryStrategy === "linear" ? "linear" /* LINEAR */ : "exponential" /* EXPONENTIAL */,
+      baseDelay: this.config.retryBaseDelay,
+      maxDelay: this.config.retryMaxDelay,
+      jitter: this.config.retryJitter,
+      maxRetries: this.config.maxRetries
+    });
+    if (this.config.queueSize > 0) {
+      this.startAutoFlush(options.flushInterval ?? this.DEFAULT_FLUSH_INTERVAL);
+    }
+  }
+  async initialize() {
+    if (!this.config.environmentId) {
+      await this.detectEnvironmentId();
+    }
+  }
+  static async create(options) {
+    const client = new _ArgosClient(options);
+    await client.initialize();
+    return client;
+  }
+  async detectEnvironmentId() {
+    try {
+      const url = new URL("/api/v1/me", this.config.baseURL);
+      const response = await fetch(url.toString(), {
+        method: "GET",
+        headers: this.getHeaders(),
+        signal: AbortSignal.timeout(this.config.timeout)
+      });
+      if (response.status === 200) {
+        const data = await response.json();
+        if (data.environment_id) {
+          this.config.environmentId = data.environment_id;
+          console.info("[Argos] Auto-detected environmentId:", this.config.environmentId);
+        }
+      }
+    } catch (error) {
+      console.warn("[Argos] Could not auto-detect environmentId:", error);
+    }
+  }
+  getEnvironmentId() {
+    return this.config.environmentId;
+  }
+  getEnvironmentIdOrEmpty() {
+    if (!this.config.environmentId) {
+      this.detectEnvironmentId().catch(() => {
+      });
+    }
+    return this.config.environmentId;
+  }
+  getConfig() {
+    return this.config;
+  }
+  getHeaders() {
+    return {
+      "Content-Type": "application/json",
+      "X-API-Key": this.config.apiKey,
+      "User-Agent": "Argos-SDK/1.0.0"
+    };
+  }
+  sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+  async request(method, endpoint, body, params) {
+    if (this.circuitBreaker.isOpen()) {
+      throw new ArgosCircuitOpenError("Circuit breaker is open. Too many recent failures.");
+    }
+    let lastError = new ArgosError("Unknown error");
+    const url = new URL(endpoint, this.config.baseURL);
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        url.searchParams.append(key, value);
+      });
+    }
+    for (let attempt = 0; attempt <= this.config.maxRetries; attempt++) {
+      try {
+        const response = await fetch(url.toString(), {
+          method,
+          headers: this.getHeaders(),
+          body: body ? JSON.stringify(body) : void 0,
+          signal: AbortSignal.timeout(this.config.timeout)
+        });
+        this.circuitBreaker.recordSuccess();
+        if (response.status === 200 || response.status === 201) {
+          const data = await response.json();
+          return data;
+        }
+        if (response.status === 403 && endpoint === "/api/v1/ingest") {
+          const data = await response.json();
+          return data;
+        }
+        const errorText = await response.text();
+        if (response.status === 401) {
+          throw new ArgosAuthenticationError("Invalid API key", response.status, errorText);
+        }
+        if (response.status === 429) {
+          const retryAfter = parseFloat(response.headers.get("Retry-After") || "60");
+          throw new ArgosRateLimitError("Rate limit exceeded", response.status, errorText, retryAfter);
+        }
+        if (response.status >= 500) {
+          throw new ArgosAPIError(`Server error: ${response.status}`, response.status, errorText);
+        }
+        throw new ArgosAPIError(`API error: ${response.status}`, response.status, errorText);
+      } catch (error) {
+        if (error instanceof ArgosError) {
+          throw error;
+        }
+        if (error instanceof Error) {
+          if (error.name === "TimeoutError" || error.message.includes("timeout")) {
+            lastError = new ArgosTimeoutError(`Request timeout: ${error.message}`);
+            if (attempt < this.config.maxRetries) {
+              const delay = this.retryCalculator.calculateDelay(attempt + 1);
+              console.warn(`[Argos] Request timeout, retrying in ${delay.toFixed(0)}ms`);
+              await this.sleep(delay);
+            } else {
+              this.circuitBreaker.recordFailure();
+            }
+            continue;
+          }
+          if (error.message.includes("Failed to fetch") || error.message.includes("NetworkError")) {
+            lastError = new ArgosError(`Connection error: ${error.message}`);
+            if (attempt < this.config.maxRetries) {
+              const delay = this.retryCalculator.calculateDelay(attempt + 1);
+              console.warn(`[Argos] Connection error, retrying in ${delay.toFixed(0)}ms`);
+              await this.sleep(delay);
+            } else {
+              this.circuitBreaker.recordFailure();
+            }
+            continue;
+          }
+        }
+        lastError = new ArgosError(`Unexpected error: ${error instanceof Error ? error.message : String(error)}`);
+        this.circuitBreaker.recordFailure();
+        throw lastError;
+      }
+    }
+    throw lastError;
+  }
+  async ingest(payload, metadata) {
+    const enrichedMetadata = { ...metadata || {} };
+    if (!enrichedMetadata.client_ip && enrichedMetadata.ipAddress) {
+      enrichedMetadata.client_ip = enrichedMetadata.ipAddress;
+    }
+    if (this.config.environmentId) {
+      if (!enrichedMetadata.env_id) {
+        enrichedMetadata.env_id = this.config.environmentId;
+      }
+    }
+    if (!enrichedMetadata.externalID && !enrichedMetadata.external_id) {
+      enrichedMetadata.externalID = payload.user_id || "anonymous";
+    }
+    const data = {
+      payload,
+      metadata: enrichedMetadata
+    };
+    if (this.config.environmentId) {
+      data.environment_id = this.config.environmentId;
+    }
+    const response = await this.request("POST", "/api/v1/ingest", data);
+    const event = normalizeEventResponse(response);
+    if (this.config.autoBlockOnBlock) {
+      const verdict = (event.signal || "").toUpperCase();
+      if (verdict === "BLOCK" && enrichedMetadata.client_ip && enrichedMetadata.env_id) {
+        try {
+          await this.blockIP(enrichedMetadata.client_ip, enrichedMetadata.env_id, "auto_blocked: ML verdict");
+          console.log(`[Argos] Auto-blocked IP ${enrichedMetadata.client_ip} after BLOCK verdict`);
+        } catch (err) {
+          console.error(`[Argos] Auto-block failed for IP ${enrichedMetadata.client_ip}:`, err);
+        }
+      }
+    }
+    return event;
+  }
+  async ingestBatch(payloads, metadata) {
+    const formattedMetadata = payloads.map((payload, i) => {
+      const m = metadata && metadata[i] ? { ...metadata[i] } : {};
+      if (!m.client_ip && m.ipAddress) m.client_ip = m.ipAddress;
+      if (this.config.environmentId && !m.env_id) m.env_id = this.config.environmentId;
+      if (!m.externalID && !m.external_id) m.externalID = payload.user_id || `batch_${i}`;
+      return m;
+    });
+    const data = {
+      payloads,
+      metadata: formattedMetadata
+    };
+    if (this.config.environmentId) {
+      data.environment_id = this.config.environmentId;
+    }
+    const response = await this.request("POST", "/api/v1/ingest/batch", data);
+    return response.map((r, i) => {
+      const event = normalizeEventResponse(r);
+      if (this.config.autoBlockOnBlock && (event.signal || "").toUpperCase() === "BLOCK") {
+        const m = formattedMetadata[i];
+        if (m.client_ip && m.env_id) {
+          this.blockIP(m.client_ip, m.env_id, "auto_blocked: ML batch verdict").catch(() => {
+          });
+        }
+      }
+      return event;
+    });
+  }
+  async getDecision(eventId) {
+    return this.request("GET", `/api/v1/events/${eventId}/decision`);
+  }
+  queueEvent(payload, metadata) {
+    if (this.eventQueue.length >= this.config.queueSize) {
+      console.warn("[Argos] Event queue full, dropping oldest event");
+      this.eventQueue.shift();
+    }
+    this.eventQueue.push({ payload, metadata });
+  }
+  startAutoFlush(interval) {
+    this.flushTimer = setInterval(async () => {
+      try {
+        await this.flushQueue();
+      } catch (error) {
+        console.error("[Argos] Auto-flush error:", error);
+      }
+    }, interval);
+  }
+  async flushQueue() {
+    if (this.eventQueue.length === 0) {
+      return [];
+    }
+    const events = [...this.eventQueue];
+    this.eventQueue.length = 0;
+    const payloads = events.map((e) => e.payload);
+    const metadata = events.map((e) => e.metadata || {});
+    return this.ingestBatch(payloads, metadata);
+  }
+  async healthCheck() {
+    return this.request("GET", "/health");
+  }
+  async isBlocked(ip) {
+    return this.request(
+      "GET",
+      "/api/v1/admin/blocklist/ip/check",
+      void 0,
+      { ip }
+    );
+  }
+  async isUserBlocked(userId) {
+    return this.request(
+      "GET",
+      "/api/v1/admin/blocklist/user/check",
+      void 0,
+      { user_id: userId }
+    );
+  }
+  async checkAccess(ip, userId) {
+    const status = {
+      ip_blocked: false,
+      ip_reason: "",
+      user_blocked: false,
+      user_reason: "",
+      blocked: false,
+      block_reason: ""
+    };
+    if (ip) {
+      const result = await this.isBlocked(ip);
+      if (result.blocked) {
+        status.ip_blocked = true;
+        status.ip_reason = result.reason || "";
+        status.blocked = true;
+        status.block_reason = result.reason || "";
+      }
+    }
+    if (userId) {
+      const result = await this.isUserBlocked(userId);
+      if (result.blocked) {
+        status.user_blocked = true;
+        status.user_reason = result.reason || "";
+        status.blocked = true;
+        if (!status.block_reason) {
+          status.block_reason = result.reason || "";
+        } else {
+          status.block_reason = `${status.block_reason}; ${result.reason || ""}`;
+        }
+      }
+    }
+    return status;
+  }
+  async getBlocklist() {
+    return this.request("GET", "/api/v1/admin/blocklist");
+  }
+  async blockIP(ip, environmentId, reason) {
+    const data = {
+      type: "ip",
+      value: ip,
+      environment_id: environmentId
+    };
+    if (reason) {
+      data.reason = reason;
+    }
+    return this.request("POST", "/api/v1/admin/blocklist", data);
+  }
+  async blockUser(userId, environmentId, reason) {
+    const data = {
+      type: "user",
+      value: userId,
+      environment_id: environmentId
+    };
+    if (reason) {
+      data.reason = reason;
+    }
+    return this.request("POST", "/api/v1/admin/blocklist", data);
+  }
+  async unblock(entryId) {
+    await this.request("DELETE", `/api/v1/admin/blocklist/${entryId}`);
+  }
+  async proxy(options) {
+    const data = {
+      url: options.url,
+      method: options.method,
+      headers: options.headers || {},
+      body: options.body
+    };
+    return this.request("POST", "/api/v1/proxy", data);
+  }
+};
+async function createClient(options) {
+  const client = new ArgosClient(options);
+  await client.initialize();
+  return client;
+}
+function createClientSync(options) {
+  return new ArgosClient(options);
+}
+var argosClient = ArgosClient;
+
+// src/argos/utils/ip.ts
 import * as net from "net";
 function ipToLong(ip) {
   return ip.split(".").reduce((long, octet) => (long << 8) + parseInt(octet, 10), 0) >>> 0;
@@ -76,7 +764,7 @@ function extractClientIp(directIpStr, xForwardedFor, xRealIp, trustedProxies) {
   return directIp;
 }
 
-// src/middleware/express.ts
+// src/argos/middleware/express.ts
 var DEFAULT_EXCLUDE_PATHS = ["/health", "/metrics", "/_health"];
 function createExpressMiddleware(client, options = {}) {
   const clientConfig = client.getConfig();
@@ -185,7 +873,7 @@ function getUserId(req, header) {
   return void 0;
 }
 
-// src/middleware/fastify.ts
+// src/argos/middleware/fastify.ts
 var DEFAULT_EXCLUDE_PATHS2 = ["/health", "/metrics", "/_health"];
 var createFastifyMiddleware = async (fastify, options) => {
   const clientConfig = options.client.getConfig();
@@ -275,7 +963,7 @@ function getUserId2(request, header) {
   return void 0;
 }
 
-// src/middleware/koa.ts
+// src/argos/middleware/koa.ts
 var DEFAULT_EXCLUDE_PATHS3 = ["/health", "/metrics", "/_health"];
 function createKoaMiddleware(options) {
   const clientConfig = options.client.getConfig();
@@ -376,8 +1064,17 @@ export {
   ArgosRateLimitError,
   ArgosTimeoutError,
   ArgosValidationError,
+  BlocklistManager,
+  CircuitBreaker,
+  CircuitOpenError,
+  Event,
+  HTTPTransport,
+  RetryCalculator,
+  RetryStrategy,
+  TransportError,
   argosClient,
   createFastifyMiddleware as argusFastify,
+  calculateDelay,
   createClient,
   createClientSync,
   createExpressMiddleware,
@@ -385,5 +1082,6 @@ export {
   isAllowed,
   isBlocked,
   isPending,
+  normalizeEventResponse,
   version
 };

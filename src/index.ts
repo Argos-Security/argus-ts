@@ -31,14 +31,27 @@
  * }
  */
 
-export { ArgosClient, createClient, createClientSync } from './client';
-export {
+export { ArgosClient, createClient, createClientSync, argosClient } from './argos/client';
+
+export type { 
   ArgosOptions,
   ArgosConfig,
-  Event,
-  Decision,
-  Investigation,
-  Session,
+  ProxyOptions,
+  ProxyResponse,
+  ProxySecurityResult,
+} from './argos/types';
+
+export { 
+  isAllowed,
+  isBlocked,
+  isPending,
+} from './argos/models/decision';
+
+export { Event, normalizeEventResponse } from './argos/models/event';
+
+export type { BlockStatus, BlocklistEntry } from './argos/models/event';
+
+export { 
   ArgosError,
   ArgosAPIError,
   ArgosAuthenticationError,
@@ -46,21 +59,20 @@ export {
   ArgosTimeoutError,
   ArgosCircuitOpenError,
   ArgosValidationError,
-  isAllowed,
-  isBlocked,
-  isPending,
-  ProxyOptions,
-  ProxyResponse,
-  ProxySecurityResult,
-} from './types';
+} from './argos/utils/errors';
 
-export { createExpressMiddleware, ExpressMiddlewareOptions } from './middleware/express';
-export { createFastifyMiddleware as argusFastify, FastifyMiddlewareOptions } from './middleware/fastify';
-export { createKoaMiddleware, KoaMiddlewareOptions } from './middleware/koa';
-// export { createNextMiddleware, NextMiddlewareOptions } from './middleware/next';
-// Skip Next.js export to avoid peer dependency issues when not installed
+export { CircuitBreaker, CircuitOpenError } from './argos/core/circuit';
+
+export { RetryStrategy, RetryCalculator, calculateDelay } from './argos/core/retry';
+
+export { HTTPTransport, TransportError } from './argos/core/transport';
+
+export { BlocklistManager } from './argos/core/blocklist';
+
+export { createExpressMiddleware, type ExpressMiddlewareOptions } from './argos/middleware/express';
+
+export { createFastifyMiddleware as argusFastify, type FastifyMiddlewareOptions } from './argos/middleware/fastify';
+
+export { createKoaMiddleware, type KoaMiddlewareOptions } from './argos/middleware/koa';
 
 export const version = '1.0.0';
-
-// Legacy aliases
-export { argosClient } from './client';
