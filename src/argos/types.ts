@@ -3,7 +3,7 @@
 export interface ArgosOptions {
   /** Your Argos API key */
   apiKey: string;
-  /** Base URL of the Argos API (default: https://argos-api.tachyonix.net) */
+  /** Base URL of the Argos API (default: https://api.argossecops.com) */
   baseURL?: string;
   /** Request timeout in ms (default: 30000) */
   timeout?: number;

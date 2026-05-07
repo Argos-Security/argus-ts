@@ -78,7 +78,7 @@ app.listen(3000);
 | Option | Default | Description |
 |--------|---------|-------------|
 | `apiKey` | Required | Your Argos API key |
-| `baseURL` | `https://argos-api.tachyonix.net` | API endpoint |
+| `baseURL` | `https://api.argossecops.com` | API endpoint |
 | `timeout` | `30000` | Request timeout in ms |
 | `maxRetries` | `3` | Maximum retry attempts |
 | `autoBlockOnBlock` | `false` | Auto-block IP when ML returns BLOCK verdict |

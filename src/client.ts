@@ -29,7 +29,7 @@ import {
   BlocklistEntry,
 } from './types';
 
-const DEFAULT_BASE_URL = 'https://argos-api.tachyonix.net';
+const DEFAULT_BASE_URL = 'https://api.argossecops.com';
 const DEFAULT_TIMEOUT = 30000;
 const DEFAULT_MAX_RETRIES = 3;
 const DEFAULT_RETRY_BASE_DELAY = 500;
