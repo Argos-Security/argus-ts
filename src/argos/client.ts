@@ -18,6 +18,7 @@ import {
 } from './utils/errors';
 import { Event, BlockStatus, BlocklistEntry, normalizeEventResponse } from './models';
 import type { ArgosOptions, ArgosConfig, ProxyOptions, ProxyResponse } from './types';
+import { validateMetadata } from '../validation/validator';
 
 const DEFAULT_BASE_URL = 'https://api.argossecops.com';
 const DEFAULT_TIMEOUT = 30000;
@@ -131,7 +132,8 @@ export class ArgosClient {
     return {
       'Content-Type': 'application/json',
       'X-API-Key': this.config.apiKey,
-      'User-Agent': 'Argos-SDK/1.0.0',
+      'User-Agent': 'Argos-TypeScript-SDK/1.0.0',
+      'X-Argos-Schema-Version': '2',
     };
   }
 
@@ -174,9 +176,11 @@ export class ArgosClient {
           return data as T;
         }
 
-        if (response.status === 403 && endpoint === '/api/v1/ingest') {
-          const data = await response.json();
-          return data as T;
+        if (response.status === 403) {
+          const data = await response.json().catch(() => ({}));
+          if (data && (data.event_id || data.id)) {
+            return data as T;
+          }
         }
 
         const errorText = await response.text();
@@ -240,41 +244,22 @@ export class ArgosClient {
     payload: Record<string, unknown>,
     metadata?: Record<string, string>
   ): Promise<Event> {
-    const enrichedMetadata = { ...(metadata || {}) };
-    if (!enrichedMetadata.client_ip && enrichedMetadata.ipAddress) {
-      enrichedMetadata.client_ip = enrichedMetadata.ipAddress;
-    }
+    const packet = this._preparePacket(payload, metadata);
     
-    if (this.config.environmentId) {
-      if (!enrichedMetadata.env_id) {
-        enrichedMetadata.env_id = this.config.environmentId;
-      }
-    }
+    // Validate metadata before sending
+    validateMetadata(packet.metadata);
 
-    if (!enrichedMetadata.externalID && !enrichedMetadata.external_id) {
-      enrichedMetadata.externalID = (payload.user_id as string) || 'anonymous';
-    }
-
-    const data: Record<string, unknown> = { 
-      payload,
-      metadata: enrichedMetadata
-    };
-    
-    if (this.config.environmentId) {
-      data.environment_id = this.config.environmentId;
-    }
-
-    const response = await this.request<Record<string, unknown>>('POST', '/api/v1/ingest', data);
+    const response = await this.request<Record<string, unknown>>('POST', '/api/v1/ingest', packet);
     const event = normalizeEventResponse(response);
 
     if (this.config.autoBlockOnBlock) {
       const verdict = (event.signal || '').toUpperCase();
-      if (verdict === 'BLOCK' && enrichedMetadata.client_ip && enrichedMetadata.env_id) {
+      if (verdict === 'BLOCK' && packet.metadata.client_ip && packet.metadata.env_id) {
         try {
-          await this.blockIP(enrichedMetadata.client_ip, enrichedMetadata.env_id, 'auto_blocked: ML verdict');
-          console.log(`[Argos] Auto-blocked IP ${enrichedMetadata.client_ip} after BLOCK verdict`);
+          await this.blockIP(packet.metadata.client_ip, packet.metadata.env_id, 'auto_blocked: ML verdict');
+          console.log(`[Argos] Auto-blocked IP ${packet.metadata.client_ip} after BLOCK verdict`);
         } catch (err) {
-          console.error(`[Argos] Auto-block failed for IP ${enrichedMetadata.client_ip}:`, err);
+          console.error(`[Argos] Auto-block failed for IP ${packet.metadata.client_ip}:`, err);
         }
       }
     }
@@ -286,30 +271,24 @@ export class ArgosClient {
     payloads: Record<string, unknown>[],
     metadata?: Record<string, string>[]
   ): Promise<Event[]> {
-    // We need to ensure metadata and payloads stay aligned
-    const formattedMetadata = payloads.map((payload, i) => {
-      const m = metadata && metadata[i] ? { ...metadata[i] } : {};
-      if (!m.client_ip && m.ipAddress) m.client_ip = m.ipAddress;
-      if (this.config.environmentId && !m.env_id) m.env_id = this.config.environmentId;
-      if (!m.externalID && !m.external_id) m.externalID = (payload.user_id as string) || `batch_${i}`;
-      return m;
-    });
-
-    const data: Record<string, unknown> = { 
-      payloads,
-      metadata: formattedMetadata
-    };
+    const packets = payloads.map((p, i) => this._preparePacket(p, metadata ? metadata[i] : undefined));
     
-    if (this.config.environmentId) {
-      data.environment_id = this.config.environmentId;
-    }
+    // Validate all metadata
+    packets.forEach(p => validateMetadata(p.metadata));
+
+    const data = { 
+      events: packets.map(p => ({
+        payload: p.payload,
+        metadata: p.metadata
+      }))
+    };
 
     const response = await this.request<Record<string, unknown>[]>('POST', '/api/v1/ingest/batch', data);
     return response.map((r, i) => {
       const event = normalizeEventResponse(r);
       // Auto-block for batch items
       if (this.config.autoBlockOnBlock && (event.signal || '').toUpperCase() === 'BLOCK') {
-        const m = formattedMetadata[i];
+        const m = packets[i].metadata;
         if (m.client_ip && m.env_id) {
             this.blockIP(m.client_ip, m.env_id, 'auto_blocked: ML batch verdict').catch(() => {});
         }
@@ -457,6 +436,53 @@ export class ArgosClient {
     };
 
     return this.request<ProxyResponse>('POST', '/api/v1/proxy', data);
+  }
+
+  /**
+   * Internal helper to ensure all ingestion calls have consistent structure.
+   */
+  private _preparePacket(payload: Record<string, unknown>, metadata?: Record<string, string>): { payload: Record<string, unknown>; metadata: Record<string, string> } {
+    const m = { ...(metadata || {}) };
+
+    // Normalize environment ID
+    if (!m.env_id && this.config.environmentId) {
+      m.env_id = this.config.environmentId;
+    }
+
+    if (!m.schema_version) {
+      m.schema_version = '2';
+    }
+
+    // Normalize client IP
+    if (!m.client_ip) {
+      if (m.ipAddress) {
+        m.client_ip = m.ipAddress;
+      } else if (payload.actor && (payload.actor as any).ip) {
+        m.client_ip = (payload.actor as any).ip;
+      } else if (payload.ip_address) {
+        m.client_ip = payload.ip_address as string;
+      }
+    }
+
+    // Normalize external ID
+    if (!m.externalID && !m.external_id) {
+      const userId = (payload.user_id as string) || (payload.actor ? (payload.actor as any).user_id : undefined);
+      m.externalID = userId || 'anonymous';
+    }
+
+    // Normalize User Agent
+    if (!m.userAgent) {
+      if (m.user_agent) {
+        m.userAgent = m.user_agent;
+      } else if (payload.actor && (payload.actor as any).ua) {
+        m.userAgent = (payload.actor as any).ua;
+      }
+    }
+
+    return {
+      payload,
+      metadata: m,
+    };
   }
 }
 

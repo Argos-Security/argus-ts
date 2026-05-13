@@ -55,17 +55,31 @@ export function createKoaMiddleware(options: KoaMiddlewareOptions) {
       }
     }
 
-    const payload: Record<string, unknown> = {
-      event_type: ctx.method.toLowerCase(),
-      path: ctx.path,
-      user_id: getUserId(ctx, identityHeader) || 'anonymous',
-      ip_address: clientIp,
-      status: 'success',
-    };
-
-    if (includeHeaders) {
-      payload.headers = ctx.headers;
+    let requestBody: string | null = null;
+    if ((options as any).includeBody && (ctx.request as any).body) {
+      requestBody = typeof (ctx.request as any).body === 'string' ? (ctx.request as any).body : JSON.stringify((ctx.request as any).body);
     }
+
+    const payload: Record<string, unknown> = {
+      event: {
+        type: 'http_request',
+        method: ctx.method,
+        path: ctx.path,
+        timestamp: new Date().toISOString(),
+      },
+      actor: {
+        user_id: getUserId(ctx, identityHeader) || 'anonymous',
+        ip: clientIp,
+        ua: ctx.headers['user-agent'] || '',
+      },
+      data: {
+        headers: includeHeaders ? ctx.headers : {},
+        query: ctx.query || {},
+        body: requestBody || '',
+        content_length: ctx.headers['content-length'] ? parseInt(ctx.headers['content-length'] as string) : 0,
+        is_ajax: (ctx.headers['x-requested-with'] === 'XMLHttpRequest') || (ctx.headers['accept'] && ctx.headers['accept'].includes('application/json')),
+      },
+    };
 
     try {
       if (mode === 'sync') {

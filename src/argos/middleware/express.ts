@@ -65,20 +65,25 @@ export function createExpressMiddleware(
     }
 
     const payload: Record<string, unknown> = {
-      event_type: req.method.toLowerCase(),
-      path: req.path,
-      user_id: getUserId(req, identityHeader) || 'anonymous',
-      ip_address: clientIp,
-      status: 'success',
+      event: {
+        type: 'http_request',
+        method: req.method,
+        path: req.path,
+        timestamp: new Date().toISOString(),
+      },
+      actor: {
+        user_id: getUserId(req, identityHeader) || 'anonymous',
+        ip: clientIp,
+        ua: req.headers['user-agent'] || '',
+      },
+      data: {
+        headers: includeHeaders ? req.headers : {},
+        query: req.query || {},
+        body: requestBody || '',
+        content_length: req.get('content-length') ? parseInt(req.get('content-length')!) : 0,
+        is_ajax: req.xhr || (req.headers['accept'] && req.headers['accept'].includes('application/json')),
+      },
     };
-
-    if (includeHeaders) {
-      payload.headers = req.headers as Record<string, unknown>;
-    }
-
-    if (requestBody) {
-      payload.body = requestBody;
-    }
 
     try {
       if (mode === 'sync') {

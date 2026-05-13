@@ -1,3 +1,8 @@
+import {
+  validateMetadata
+} from "./chunk-YQ5ONPVK.js";
+import "./chunk-RYVGYMZA.js";
+
 // src/argos/core/circuit.ts
 var CircuitOpenError = class extends Error {
   constructor(message = "Circuit breaker is open") {
@@ -432,7 +437,8 @@ var ArgosClient = class _ArgosClient {
     return {
       "Content-Type": "application/json",
       "X-API-Key": this.config.apiKey,
-      "User-Agent": "Argos-SDK/1.0.0"
+      "User-Agent": "Argos-TypeScript-SDK/1.0.0",
+      "X-Argos-Schema-Version": "2"
     };
   }
   sleep(ms) {
@@ -462,9 +468,11 @@ var ArgosClient = class _ArgosClient {
           const data = await response.json();
           return data;
         }
-        if (response.status === 403 && endpoint === "/api/v1/ingest") {
-          const data = await response.json();
-          return data;
+        if (response.status === 403) {
+          const data = await response.json().catch(() => ({}));
+          if (data && (data.event_id || data.id)) {
+            return data;
+          }
         }
         const errorText = await response.text();
         if (response.status === 401) {
@@ -514,60 +522,37 @@ var ArgosClient = class _ArgosClient {
     throw lastError;
   }
   async ingest(payload, metadata) {
-    const enrichedMetadata = { ...metadata || {} };
-    if (!enrichedMetadata.client_ip && enrichedMetadata.ipAddress) {
-      enrichedMetadata.client_ip = enrichedMetadata.ipAddress;
-    }
-    if (this.config.environmentId) {
-      if (!enrichedMetadata.env_id) {
-        enrichedMetadata.env_id = this.config.environmentId;
-      }
-    }
-    if (!enrichedMetadata.externalID && !enrichedMetadata.external_id) {
-      enrichedMetadata.externalID = payload.user_id || "anonymous";
-    }
-    const data = {
-      payload,
-      metadata: enrichedMetadata
-    };
-    if (this.config.environmentId) {
-      data.environment_id = this.config.environmentId;
-    }
-    const response = await this.request("POST", "/api/v1/ingest", data);
+    const packet = this._preparePacket(payload, metadata);
+    validateMetadata(packet.metadata);
+    const response = await this.request("POST", "/api/v1/ingest", packet);
     const event = normalizeEventResponse(response);
     if (this.config.autoBlockOnBlock) {
       const verdict = (event.signal || "").toUpperCase();
-      if (verdict === "BLOCK" && enrichedMetadata.client_ip && enrichedMetadata.env_id) {
+      if (verdict === "BLOCK" && packet.metadata.client_ip && packet.metadata.env_id) {
         try {
-          await this.blockIP(enrichedMetadata.client_ip, enrichedMetadata.env_id, "auto_blocked: ML verdict");
-          console.log(`[Argos] Auto-blocked IP ${enrichedMetadata.client_ip} after BLOCK verdict`);
+          await this.blockIP(packet.metadata.client_ip, packet.metadata.env_id, "auto_blocked: ML verdict");
+          console.log(`[Argos] Auto-blocked IP ${packet.metadata.client_ip} after BLOCK verdict`);
         } catch (err) {
-          console.error(`[Argos] Auto-block failed for IP ${enrichedMetadata.client_ip}:`, err);
+          console.error(`[Argos] Auto-block failed for IP ${packet.metadata.client_ip}:`, err);
         }
       }
     }
     return event;
   }
   async ingestBatch(payloads, metadata) {
-    const formattedMetadata = payloads.map((payload, i) => {
-      const m = metadata && metadata[i] ? { ...metadata[i] } : {};
-      if (!m.client_ip && m.ipAddress) m.client_ip = m.ipAddress;
-      if (this.config.environmentId && !m.env_id) m.env_id = this.config.environmentId;
-      if (!m.externalID && !m.external_id) m.externalID = payload.user_id || `batch_${i}`;
-      return m;
-    });
+    const packets = payloads.map((p, i) => this._preparePacket(p, metadata ? metadata[i] : void 0));
+    packets.forEach((p) => validateMetadata(p.metadata));
     const data = {
-      payloads,
-      metadata: formattedMetadata
+      events: packets.map((p) => ({
+        payload: p.payload,
+        metadata: p.metadata
+      }))
     };
-    if (this.config.environmentId) {
-      data.environment_id = this.config.environmentId;
-    }
     const response = await this.request("POST", "/api/v1/ingest/batch", data);
     return response.map((r, i) => {
       const event = normalizeEventResponse(r);
       if (this.config.autoBlockOnBlock && (event.signal || "").toUpperCase() === "BLOCK") {
-        const m = formattedMetadata[i];
+        const m = packets[i].metadata;
         if (m.client_ip && m.env_id) {
           this.blockIP(m.client_ip, m.env_id, "auto_blocked: ML batch verdict").catch(() => {
           });
@@ -694,6 +679,42 @@ var ArgosClient = class _ArgosClient {
     };
     return this.request("POST", "/api/v1/proxy", data);
   }
+  /**
+   * Internal helper to ensure all ingestion calls have consistent structure.
+   */
+  _preparePacket(payload, metadata) {
+    const m = { ...metadata || {} };
+    if (!m.env_id && this.config.environmentId) {
+      m.env_id = this.config.environmentId;
+    }
+    if (!m.schema_version) {
+      m.schema_version = "2";
+    }
+    if (!m.client_ip) {
+      if (m.ipAddress) {
+        m.client_ip = m.ipAddress;
+      } else if (payload.actor && payload.actor.ip) {
+        m.client_ip = payload.actor.ip;
+      } else if (payload.ip_address) {
+        m.client_ip = payload.ip_address;
+      }
+    }
+    if (!m.externalID && !m.external_id) {
+      const userId = payload.user_id || (payload.actor ? payload.actor.user_id : void 0);
+      m.externalID = userId || "anonymous";
+    }
+    if (!m.userAgent) {
+      if (m.user_agent) {
+        m.userAgent = m.user_agent;
+      } else if (payload.actor && payload.actor.ua) {
+        m.userAgent = payload.actor.ua;
+      }
+    }
+    return {
+      payload,
+      metadata: m
+    };
+  }
 };
 async function createClient(options) {
   const client = new ArgosClient(options);
@@ -802,18 +823,25 @@ function createExpressMiddleware(client, options = {}) {
       requestBody = typeof req.body === "string" ? req.body : JSON.stringify(req.body);
     }
     const payload = {
-      event_type: req.method.toLowerCase(),
-      path: req.path,
-      user_id: getUserId(req, identityHeader) || "anonymous",
-      ip_address: clientIp,
-      status: "success"
+      event: {
+        type: "http_request",
+        method: req.method,
+        path: req.path,
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      },
+      actor: {
+        user_id: getUserId(req, identityHeader) || "anonymous",
+        ip: clientIp,
+        ua: req.headers["user-agent"] || ""
+      },
+      data: {
+        headers: includeHeaders ? req.headers : {},
+        query: req.query || {},
+        body: requestBody || "",
+        content_length: req.get("content-length") ? parseInt(req.get("content-length")) : 0,
+        is_ajax: req.xhr || req.headers["accept"] && req.headers["accept"].includes("application/json")
+      }
     };
-    if (includeHeaders) {
-      payload.headers = req.headers;
-    }
-    if (requestBody) {
-      payload.body = requestBody;
-    }
     try {
       if (mode === "sync") {
         const event = await client.ingest(payload, {
@@ -906,16 +934,30 @@ var createFastifyMiddleware = async (fastify, options) => {
         console.error("[Argos] Error checking blocklist:", error);
       }
     }
-    const payload = {
-      event_type: request.method.toLowerCase(),
-      path: request.url,
-      user_id: getUserId2(request, identityHeader) || "anonymous",
-      ip_address: clientIp,
-      status: "success"
-    };
-    if (includeHeaders) {
-      payload.headers = request.headers;
+    let requestBody = null;
+    if (options.includeBody && request.body) {
+      requestBody = typeof request.body === "string" ? request.body : JSON.stringify(request.body);
     }
+    const payload = {
+      event: {
+        type: "http_request",
+        method: request.method,
+        path: request.url,
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      },
+      actor: {
+        user_id: getUserId2(request, identityHeader) || "anonymous",
+        ip: clientIp,
+        ua: request.headers["user-agent"] || ""
+      },
+      data: {
+        headers: includeHeaders ? request.headers : {},
+        query: request.query || {},
+        body: requestBody || "",
+        content_length: request.headers["content-length"] ? parseInt(request.headers["content-length"]) : 0,
+        is_ajax: request.headers["x-requested-with"] === "XMLHttpRequest" || request.headers["accept"] && request.headers["accept"].includes("application/json")
+      }
+    };
     try {
       if (mode === "sync") {
         const event = await client.ingest(payload, {
@@ -995,16 +1037,30 @@ function createKoaMiddleware(options) {
         console.error("[Argos] Error checking blocklist:", error);
       }
     }
-    const payload = {
-      event_type: ctx.method.toLowerCase(),
-      path: ctx.path,
-      user_id: getUserId3(ctx, identityHeader) || "anonymous",
-      ip_address: clientIp,
-      status: "success"
-    };
-    if (includeHeaders) {
-      payload.headers = ctx.headers;
+    let requestBody = null;
+    if (options.includeBody && ctx.request.body) {
+      requestBody = typeof ctx.request.body === "string" ? ctx.request.body : JSON.stringify(ctx.request.body);
     }
+    const payload = {
+      event: {
+        type: "http_request",
+        method: ctx.method,
+        path: ctx.path,
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      },
+      actor: {
+        user_id: getUserId3(ctx, identityHeader) || "anonymous",
+        ip: clientIp,
+        ua: ctx.headers["user-agent"] || ""
+      },
+      data: {
+        headers: includeHeaders ? ctx.headers : {},
+        query: ctx.query || {},
+        body: requestBody || "",
+        content_length: ctx.headers["content-length"] ? parseInt(ctx.headers["content-length"]) : 0,
+        is_ajax: ctx.headers["x-requested-with"] === "XMLHttpRequest" || ctx.headers["accept"] && ctx.headers["accept"].includes("application/json")
+      }
+    };
     try {
       if (mode === "sync") {
         const event = await client.ingest(payload, {

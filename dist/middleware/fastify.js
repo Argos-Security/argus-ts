@@ -1,8 +1,8 @@
 import {
   extractClientIp
-} from "./chunk-CDO2VRVG.js";
+} from "./chunk-JB44OFLE.js";
 
-// src/middleware/fastify.ts
+// src/argos/middleware/fastify.ts
 var DEFAULT_EXCLUDE_PATHS = ["/health", "/metrics", "/_health"];
 var createFastifyMiddleware = async (fastify, options) => {
   const clientConfig = options.client.getConfig();
@@ -35,16 +35,30 @@ var createFastifyMiddleware = async (fastify, options) => {
         console.error("[Argos] Error checking blocklist:", error);
       }
     }
-    const payload = {
-      event_type: request.method.toLowerCase(),
-      path: request.url,
-      user_id: getUserId(request, identityHeader) || "anonymous",
-      ip_address: clientIp,
-      status: "success"
-    };
-    if (includeHeaders) {
-      payload.headers = request.headers;
+    let requestBody = null;
+    if (options.includeBody && request.body) {
+      requestBody = typeof request.body === "string" ? request.body : JSON.stringify(request.body);
     }
+    const payload = {
+      event: {
+        type: "http_request",
+        method: request.method,
+        path: request.url,
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      },
+      actor: {
+        user_id: getUserId(request, identityHeader) || "anonymous",
+        ip: clientIp,
+        ua: request.headers["user-agent"] || ""
+      },
+      data: {
+        headers: includeHeaders ? request.headers : {},
+        query: request.query || {},
+        body: requestBody || "",
+        content_length: request.headers["content-length"] ? parseInt(request.headers["content-length"]) : 0,
+        is_ajax: request.headers["x-requested-with"] === "XMLHttpRequest" || request.headers["accept"] && request.headers["accept"].includes("application/json")
+      }
+    };
     try {
       if (mode === "sync") {
         const event = await client.ingest(payload, {

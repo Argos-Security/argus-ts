@@ -26,14 +26,14 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// src/middleware/koa.ts
+// src/argos/middleware/koa.ts
 var koa_exports = {};
 __export(koa_exports, {
   createKoaMiddleware: () => createKoaMiddleware
 });
 module.exports = __toCommonJS(koa_exports);
 
-// src/utils/ip.ts
+// src/argos/utils/ip.ts
 var net = __toESM(require("net"), 1);
 function ipToLong(ip) {
   return ip.split(".").reduce((long, octet) => (long << 8) + parseInt(octet, 10), 0) >>> 0;
@@ -92,7 +92,7 @@ function extractClientIp(directIpStr, xForwardedFor, xRealIp, trustedProxies) {
   return directIp;
 }
 
-// src/middleware/koa.ts
+// src/argos/middleware/koa.ts
 var DEFAULT_EXCLUDE_PATHS = ["/health", "/metrics", "/_health"];
 function createKoaMiddleware(options) {
   const clientConfig = options.client.getConfig();
@@ -124,16 +124,30 @@ function createKoaMiddleware(options) {
         console.error("[Argos] Error checking blocklist:", error);
       }
     }
-    const payload = {
-      event_type: ctx.method.toLowerCase(),
-      path: ctx.path,
-      user_id: getUserId(ctx, identityHeader) || "anonymous",
-      ip_address: clientIp,
-      status: "success"
-    };
-    if (includeHeaders) {
-      payload.headers = ctx.headers;
+    let requestBody = null;
+    if (options.includeBody && ctx.request.body) {
+      requestBody = typeof ctx.request.body === "string" ? ctx.request.body : JSON.stringify(ctx.request.body);
     }
+    const payload = {
+      event: {
+        type: "http_request",
+        method: ctx.method,
+        path: ctx.path,
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      },
+      actor: {
+        user_id: getUserId(ctx, identityHeader) || "anonymous",
+        ip: clientIp,
+        ua: ctx.headers["user-agent"] || ""
+      },
+      data: {
+        headers: includeHeaders ? ctx.headers : {},
+        query: ctx.query || {},
+        body: requestBody || "",
+        content_length: ctx.headers["content-length"] ? parseInt(ctx.headers["content-length"]) : 0,
+        is_ajax: ctx.headers["x-requested-with"] === "XMLHttpRequest" || ctx.headers["accept"] && ctx.headers["accept"].includes("application/json")
+      }
+    };
     try {
       if (mode === "sync") {
         const event = await client.ingest(payload, {

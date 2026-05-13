@@ -70,12 +70,24 @@ export function createNextMiddleware(options: NextMiddlewareOptions) {
     }
 
     const payload: Record<string, unknown> = {
-      event_type: request.method.toLowerCase(),
-      path: request.nextUrl.pathname,
-      user_id: getUserId(request) || 'anonymous',
-      ip_address: clientIp,
-      status: 'success',
-      headers: Object.fromEntries(request.headers.entries()),
+      event: {
+        type: 'http_request',
+        method: request.method,
+        path: request.nextUrl.pathname,
+        timestamp: new Date().toISOString(),
+      },
+      actor: {
+        user_id: getUserId(request) || 'anonymous',
+        ip: clientIp,
+        ua: request.headers.get('user-agent') || '',
+      },
+      data: {
+        headers: Object.fromEntries(request.headers.entries()),
+        query: Object.fromEntries(request.nextUrl.searchParams.entries()),
+        body: '', // Body access in Edge Middleware is limited/streaming
+        content_length: parseInt(request.headers.get('content-length') || '0'),
+        is_ajax: request.headers.get('x-requested-with') === 'XMLHttpRequest' || request.headers.get('accept')?.includes('application/json'),
+      },
     };
 
     try {

@@ -58,17 +58,31 @@ export const createFastifyMiddleware: FastifyPluginCallback<FastifyMiddlewareOpt
       }
     }
 
-    const payload: Record<string, unknown> = {
-      event_type: request.method.toLowerCase(),
-      path: request.url,
-      user_id: getUserId(request, identityHeader) || 'anonymous',
-      ip_address: clientIp,
-      status: 'success',
-    };
-
-    if (includeHeaders) {
-      payload.headers = request.headers as Record<string, unknown>;
+    let requestBody: string | null = null;
+    if (options.includeBody && (request as any).body) {
+      requestBody = typeof (request as any).body === 'string' ? (request as any).body : JSON.stringify((request as any).body);
     }
+
+    const payload: Record<string, unknown> = {
+      event: {
+        type: 'http_request',
+        method: request.method,
+        path: request.url,
+        timestamp: new Date().toISOString(),
+      },
+      actor: {
+        user_id: getUserId(request, identityHeader) || 'anonymous',
+        ip: clientIp,
+        ua: request.headers['user-agent'] || '',
+      },
+      data: {
+        headers: includeHeaders ? request.headers : {},
+        query: (request.query as any) || {},
+        body: requestBody || '',
+        content_length: request.headers['content-length'] ? parseInt(request.headers['content-length'] as string) : 0,
+        is_ajax: (request.headers['x-requested-with'] === 'XMLHttpRequest') || (request.headers['accept'] && request.headers['accept'].includes('application/json')),
+      },
+    };
 
     try {
       if (mode === 'sync') {

@@ -1,4 +1,7 @@
 import {
+  validateMetadata
+} from "./chunk-YQ5ONPVK.js";
+import {
   ArgosAPIError,
   ArgosAuthenticationError,
   ArgosCircuitOpenError,
@@ -113,7 +116,8 @@ var ArgosClient = class _ArgosClient {
     return {
       "Content-Type": "application/json",
       "X-API-Key": this.config.apiKey,
-      "User-Agent": "Argos-SDK/1.0.0"
+      "User-Agent": "Argos-JS-SDK/1.0.0",
+      "X-Argos-Schema-Version": "2"
     };
   }
   isCircuitOpen() {
@@ -236,12 +240,12 @@ var ArgosClient = class _ArgosClient {
    * Ingest a single event to the Argos API.
    */
   async ingest(payload, metadata) {
-    const data = { payload };
-    if (metadata) {
-      data.metadata = metadata;
-    }
-    const response = await this.request("POST", "/api/v1/ingest", data);
+    const packet = this._preparePacket(payload, metadata);
+    validateMetadata(packet.metadata);
+    console.log("[Argos] Ingest packet:", JSON.stringify(packet));
+    const response = await this.request("POST", "/api/v1/ingest", packet);
     response.id = response.event_id || response.id || response.ID || "unknown";
+    response.payload = payload;
     console.log("[Argos] Ingest response:", JSON.stringify(response), "autoBlockOnBlock:", this.config.autoBlockOnBlock);
     if (this.config.autoBlockOnBlock) {
       const verdict = (response.verdict || response.signal || "").toUpperCase();
@@ -261,12 +265,19 @@ var ArgosClient = class _ArgosClient {
    * Ingest multiple events in a single batch request.
    */
   async ingestBatch(payloads, metadata) {
-    const data = { payloads };
-    if (metadata) {
-      data.metadata = metadata;
-    }
+    const packets = payloads.map((p, i) => this._preparePacket(p, metadata ? metadata[i] : void 0));
+    packets.forEach((p) => validateMetadata(p.metadata));
+    const data = {
+      events: packets.map((p) => ({
+        payload: p.payload,
+        metadata: p.metadata
+      }))
+    };
     const response = await this.request("POST", "/api/v1/ingest/batch", data);
-    return response;
+    return response.map((event, i) => {
+      event.payload = payloads[i];
+      return event;
+    });
   }
   /**
    * Get the decision/verdict for an event.
@@ -438,6 +449,39 @@ var ArgosClient = class _ArgosClient {
     };
     const response = await this.request("POST", "/api/v1/proxy", data);
     return response;
+  }
+  /**
+   * Internal helper to ensure all ingestion calls have consistent structure.
+   */
+  _preparePacket(payload, metadata) {
+    const m = { ...metadata || {} };
+    if (!m.env_id && this.config.environmentId) {
+      m.env_id = this.config.environmentId;
+    }
+    if (!m.client_ip) {
+      if (m.ipAddress) {
+        m.client_ip = m.ipAddress;
+      } else if (payload.actor && payload.actor.ip) {
+        m.client_ip = payload.actor.ip;
+      } else if (payload.ip_address) {
+        m.client_ip = payload.ip_address;
+      }
+    }
+    if (!m.externalID && !m.external_id) {
+      const userId = payload.user_id || (payload.actor ? payload.actor.user_id : void 0);
+      m.externalID = userId || "anonymous";
+    }
+    if (!m.userAgent) {
+      if (m.user_agent) {
+        m.userAgent = m.user_agent;
+      } else if (payload.actor && payload.actor.ua) {
+        m.userAgent = payload.actor.ua;
+      }
+    }
+    return {
+      payload,
+      metadata: m
+    };
   }
   /**
    * Close the client and release resources.

@@ -1,0 +1,109 @@
+import {
+  extractClientIp
+} from "./chunk-JB44OFLE.js";
+
+// src/argos/middleware/next.ts
+import { NextResponse } from "next/server";
+var DEFAULT_EXCLUDE_PATHS = ["/_next", "/static", "/api/_health", "/favicon.ico"];
+function createNextMiddleware(options) {
+  const clientConfig = options.client.getConfig();
+  const {
+    client,
+    mode = "async",
+    excludePaths = DEFAULT_EXCLUDE_PATHS
+  } = options;
+  return async (request) => {
+    var _a;
+    const environmentId = options.environmentId || client.getEnvironmentId();
+    if (excludePaths.some((path) => request.nextUrl.pathname.startsWith(path))) {
+      return NextResponse.next();
+    }
+    const clientIp = getClientIp(request, client.getConfig().trustedProxies);
+    if (clientIp && clientIp !== "unknown") {
+      try {
+        const result = await client.isBlocked(clientIp);
+        if (result.blocked) {
+          const response2 = NextResponse.json(
+            { error: "blocked", reason: "IP blocked by Argos: " + result.reason },
+            { status: 403 }
+          );
+          response2.headers.set("X-Argos-Verdict", "block");
+          response2.headers.set("X-Argos-Reason", "ip_blocked:" + result.reason);
+          return response2;
+        }
+      } catch (error) {
+        console.error("[Argos] Error checking blocklist:", error);
+      }
+    }
+    const payload = {
+      event: {
+        type: "http_request",
+        method: request.method,
+        path: request.nextUrl.pathname,
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      },
+      actor: {
+        user_id: getUserId(request) || "anonymous",
+        ip: clientIp,
+        ua: request.headers.get("user-agent") || ""
+      },
+      data: {
+        headers: Object.fromEntries(request.headers.entries()),
+        query: Object.fromEntries(request.nextUrl.searchParams.entries()),
+        body: "",
+        // Body access in Edge Middleware is limited/streaming
+        content_length: parseInt(request.headers.get("content-length") || "0"),
+        is_ajax: request.headers.get("x-requested-with") === "XMLHttpRequest" || ((_a = request.headers.get("accept")) == null ? void 0 : _a.includes("application/json"))
+      }
+    };
+    try {
+      if (mode === "sync") {
+        const event = await client.ingest(payload, {
+          source: "middleware-next-sync",
+          client_ip: clientIp,
+          env_id: environmentId
+        });
+        const signal = event.verdict || event.signal || "ALLOW";
+        const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
+        const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
+        if (verdict === "block") {
+          return NextResponse.json(
+            { error: "blocked", reason },
+            { status: 403 }
+          );
+        }
+      } else {
+        client.queueEvent(payload, {
+          source: "middleware-next-async",
+          client_ip: clientIp,
+          env_id: environmentId
+        });
+      }
+    } catch (error) {
+      console.error("[Argos] Error processing request:", error);
+    }
+    const response = NextResponse.next();
+    response.headers.set("X-Argos-Verdict", "allow");
+    response.headers.set("X-Argos-Reason", mode === "async" ? "async_pending" : "sync_complete");
+    return response;
+  };
+}
+function getClientIp(request, trustedProxies) {
+  const directIp = request.ip || "unknown";
+  return extractClientIp(
+    directIp,
+    request.headers.get("x-forwarded-for") || void 0,
+    request.headers.get("x-real-ip") || void 0,
+    trustedProxies
+  );
+}
+function getUserId(request) {
+  for (const header of ["x-user-id", "x-auth-user-id", "x-user-id"]) {
+    const value = request.headers.get(header);
+    if (value) return value;
+  }
+  return void 0;
+}
+export {
+  createNextMiddleware
+};

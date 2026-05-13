@@ -1,8 +1,8 @@
 import {
   extractClientIp
-} from "./chunk-CDO2VRVG.js";
+} from "./chunk-JB44OFLE.js";
 
-// src/middleware/express.ts
+// src/argos/middleware/express.ts
 var DEFAULT_EXCLUDE_PATHS = ["/health", "/metrics", "/_health"];
 function createExpressMiddleware(client, options = {}) {
   const clientConfig = client.getConfig();
@@ -40,18 +40,25 @@ function createExpressMiddleware(client, options = {}) {
       requestBody = typeof req.body === "string" ? req.body : JSON.stringify(req.body);
     }
     const payload = {
-      event_type: req.method.toLowerCase(),
-      path: req.path,
-      user_id: getUserId(req, identityHeader) || "anonymous",
-      ip_address: clientIp,
-      status: "success"
+      event: {
+        type: "http_request",
+        method: req.method,
+        path: req.path,
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      },
+      actor: {
+        user_id: getUserId(req, identityHeader) || "anonymous",
+        ip: clientIp,
+        ua: req.headers["user-agent"] || ""
+      },
+      data: {
+        headers: includeHeaders ? req.headers : {},
+        query: req.query || {},
+        body: requestBody || "",
+        content_length: req.get("content-length") ? parseInt(req.get("content-length")) : 0,
+        is_ajax: req.xhr || req.headers["accept"] && req.headers["accept"].includes("application/json")
+      }
     };
-    if (includeHeaders) {
-      payload.headers = req.headers;
-    }
-    if (requestBody) {
-      payload.body = requestBody;
-    }
     try {
       if (mode === "sync") {
         const event = await client.ingest(payload, {

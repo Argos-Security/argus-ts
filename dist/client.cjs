@@ -69,6 +69,66 @@ var ArgosCircuitOpenError = class extends ArgosError {
     this.name = "ArgosCircuitOpenError";
   }
 };
+var ArgosValidationError = class extends ArgosError {
+  constructor(message) {
+    super(message);
+    this.name = "ArgosValidationError";
+  }
+};
+
+// src/validation/validator.ts
+function validateRFC3339(value) {
+  if (!value) return true;
+  try {
+    const date = new Date(value);
+    return !isNaN(date.getTime()) && value.includes("T");
+  } catch {
+    return false;
+  }
+}
+function validateIP(value) {
+  if (!value) return true;
+  const ipv4Pattern = /^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/;
+  const ipv6Pattern = /^([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}$|^(([0-9a-fA-F]{1,4}:){0,6}[0-9a-fA-F]{1,4})?::(([0-9a-fA-F]{1,4}:){0,6}[0-9a-fA-F]{1,4})?$/;
+  return ipv4Pattern.test(value) || ipv6Pattern.test(value);
+}
+function validateUUID(value) {
+  if (!value) return true;
+  const uuidPattern = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+  return uuidPattern.test(value);
+}
+function validateMetadata(metadata) {
+  const errors = [];
+  const extId = metadata.externalID || metadata.external_id;
+  if (!extId) {
+    errors.push({ field: "externalID", message: "cannot be empty" });
+  } else if (String(extId).length > 512) {
+    errors.push({ field: "externalID", message: "exceeds maximum length" });
+  }
+  const envId = metadata.env_id || metadata.environment_id;
+  if (envId && !validateUUID(String(envId))) {
+    errors.push({ field: "env_id", message: "must be a valid UUID" });
+  }
+  const clientIp = metadata.client_ip || metadata.ipAddress;
+  if (clientIp && !validateIP(String(clientIp))) {
+    errors.push({ field: "client_ip", message: "invalid IP address format" });
+  }
+  const timestamp = metadata.timestamp || metadata.time;
+  if (timestamp && !validateRFC3339(String(timestamp))) {
+    errors.push({ field: "timestamp", message: "must be a valid RFC3339 datetime" });
+  }
+  const ua = metadata.userAgent || metadata.user_agent;
+  if (ua && String(ua).length > 1024) {
+    errors.push({ field: "userAgent", message: "exceeds maximum length" });
+  }
+  const sid = metadata.sessionID || metadata.session_id;
+  if (sid && String(sid).length > 256) {
+    errors.push({ field: "sessionID", message: "exceeds maximum length" });
+  }
+  if (errors.length > 0) {
+    throw new ArgosValidationError("Validation failed", 400, JSON.stringify(errors));
+  }
+}
 
 // src/client.ts
 var DEFAULT_BASE_URL = "https://api.argossecops.com";
@@ -176,7 +236,8 @@ var ArgosClient = class _ArgosClient {
     return {
       "Content-Type": "application/json",
       "X-API-Key": this.config.apiKey,
-      "User-Agent": "Argos-SDK/1.0.0"
+      "User-Agent": "Argos-JS-SDK/1.0.0",
+      "X-Argos-Schema-Version": "2"
     };
   }
   isCircuitOpen() {
@@ -299,12 +360,12 @@ var ArgosClient = class _ArgosClient {
    * Ingest a single event to the Argos API.
    */
   async ingest(payload, metadata) {
-    const data = { payload };
-    if (metadata) {
-      data.metadata = metadata;
-    }
-    const response = await this.request("POST", "/api/v1/ingest", data);
+    const packet = this._preparePacket(payload, metadata);
+    validateMetadata(packet.metadata);
+    console.log("[Argos] Ingest packet:", JSON.stringify(packet));
+    const response = await this.request("POST", "/api/v1/ingest", packet);
     response.id = response.event_id || response.id || response.ID || "unknown";
+    response.payload = payload;
     console.log("[Argos] Ingest response:", JSON.stringify(response), "autoBlockOnBlock:", this.config.autoBlockOnBlock);
     if (this.config.autoBlockOnBlock) {
       const verdict = (response.verdict || response.signal || "").toUpperCase();
@@ -324,12 +385,19 @@ var ArgosClient = class _ArgosClient {
    * Ingest multiple events in a single batch request.
    */
   async ingestBatch(payloads, metadata) {
-    const data = { payloads };
-    if (metadata) {
-      data.metadata = metadata;
-    }
+    const packets = payloads.map((p, i) => this._preparePacket(p, metadata ? metadata[i] : void 0));
+    packets.forEach((p) => validateMetadata(p.metadata));
+    const data = {
+      events: packets.map((p) => ({
+        payload: p.payload,
+        metadata: p.metadata
+      }))
+    };
     const response = await this.request("POST", "/api/v1/ingest/batch", data);
-    return response;
+    return response.map((event, i) => {
+      event.payload = payloads[i];
+      return event;
+    });
   }
   /**
    * Get the decision/verdict for an event.
@@ -501,6 +569,39 @@ var ArgosClient = class _ArgosClient {
     };
     const response = await this.request("POST", "/api/v1/proxy", data);
     return response;
+  }
+  /**
+   * Internal helper to ensure all ingestion calls have consistent structure.
+   */
+  _preparePacket(payload, metadata) {
+    const m = { ...metadata || {} };
+    if (!m.env_id && this.config.environmentId) {
+      m.env_id = this.config.environmentId;
+    }
+    if (!m.client_ip) {
+      if (m.ipAddress) {
+        m.client_ip = m.ipAddress;
+      } else if (payload.actor && payload.actor.ip) {
+        m.client_ip = payload.actor.ip;
+      } else if (payload.ip_address) {
+        m.client_ip = payload.ip_address;
+      }
+    }
+    if (!m.externalID && !m.external_id) {
+      const userId = payload.user_id || (payload.actor ? payload.actor.user_id : void 0);
+      m.externalID = userId || "anonymous";
+    }
+    if (!m.userAgent) {
+      if (m.user_agent) {
+        m.userAgent = m.user_agent;
+      } else if (payload.actor && payload.actor.ua) {
+        m.userAgent = payload.actor.ua;
+      }
+    }
+    return {
+      payload,
+      metadata: m
+    };
   }
   /**
    * Close the client and release resources.

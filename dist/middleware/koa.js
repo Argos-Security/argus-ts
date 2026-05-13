@@ -1,8 +1,8 @@
 import {
   extractClientIp
-} from "./chunk-CDO2VRVG.js";
+} from "./chunk-JB44OFLE.js";
 
-// src/middleware/koa.ts
+// src/argos/middleware/koa.ts
 var DEFAULT_EXCLUDE_PATHS = ["/health", "/metrics", "/_health"];
 function createKoaMiddleware(options) {
   const clientConfig = options.client.getConfig();
@@ -34,16 +34,30 @@ function createKoaMiddleware(options) {
         console.error("[Argos] Error checking blocklist:", error);
       }
     }
-    const payload = {
-      event_type: ctx.method.toLowerCase(),
-      path: ctx.path,
-      user_id: getUserId(ctx, identityHeader) || "anonymous",
-      ip_address: clientIp,
-      status: "success"
-    };
-    if (includeHeaders) {
-      payload.headers = ctx.headers;
+    let requestBody = null;
+    if (options.includeBody && ctx.request.body) {
+      requestBody = typeof ctx.request.body === "string" ? ctx.request.body : JSON.stringify(ctx.request.body);
     }
+    const payload = {
+      event: {
+        type: "http_request",
+        method: ctx.method,
+        path: ctx.path,
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      },
+      actor: {
+        user_id: getUserId(ctx, identityHeader) || "anonymous",
+        ip: clientIp,
+        ua: ctx.headers["user-agent"] || ""
+      },
+      data: {
+        headers: includeHeaders ? ctx.headers : {},
+        query: ctx.query || {},
+        body: requestBody || "",
+        content_length: ctx.headers["content-length"] ? parseInt(ctx.headers["content-length"]) : 0,
+        is_ajax: ctx.headers["x-requested-with"] === "XMLHttpRequest" || ctx.headers["accept"] && ctx.headers["accept"].includes("application/json")
+      }
+    };
     try {
       if (mode === "sync") {
         const event = await client.ingest(payload, {
