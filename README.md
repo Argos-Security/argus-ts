@@ -20,7 +20,7 @@
 
 - **🚀 High Leverage**: Zero-config initialization with auto-environment detection from your API key.
 - **⚡ Background Processing**: High-performance event batching and flushing to minimize impact on request latency.
-- **🛡️ Multi-Framework Support**: First-class middleware for **Express, Fastify, Koa**, and **Next.js**.
+- **🛡️ Multi-Framework Support**: First-class middleware for **Express, Fastify, Koa, Next.js**, and **Supabase Edge Functions**.
 - **🔄 Resilience Built-in**: Circuit breakers, exponential backoff, and robust error handling.
 - **🧩 Deep Locality**: Local blocklist caching ensures sub-millisecond response times for known threats.
 
@@ -34,6 +34,7 @@ npm install argos-sdk
 
 # Optional: Framework-specific types/peer dependencies
 npm install express # or fastify, koa, next
+# Supabase Edge Functions run on Deno — no install needed
 ```
 
 ---
@@ -71,6 +72,20 @@ app.get('/', (req, res) => res.json({ message: 'Secure!' }));
 app.listen(3000);
 ```
 
+#### Supabase Edge Functions Example
+```typescript
+// supabase/functions/hello/index.ts
+import { ArgosClient, createSupabaseMiddleware } from 'argos-sdk/middleware/supabase';
+
+const argos = new ArgosClient({ apiKey: Deno.env.get('ARGOS_API_KEY')! });
+
+Deno.serve(createSupabaseMiddleware(argos, { mode: 'sync' })(async (req) => {
+  return new Response(JSON.stringify({ ok: true }), {
+    headers: { 'content-type': 'application/json' },
+  });
+}));
+```
+
 ---
 
 ## ⚙️ Configuration Options
@@ -95,6 +110,27 @@ app.listen(3000);
 | **Fastify** | `createFastifyMiddleware(client, config)` |
 | **Koa** | `createKoaMiddleware(client, config)` |
 | **Next.js** | `createNextMiddleware(client, config)` |
+| **Supabase Edge Functions** | `createSupabaseMiddleware(client, config)` |
+
+---
+
+## 🎮 Demo: Todo app
+
+A working Express-based demo lives in [`todo/`](todo/) — protected by Argos middleware in **sync mode**.
+
+```bash
+cd todo
+npm install
+ARGOS_API_KEY=your_key npm run dev
+```
+
+Then open [http://localhost:3001](http://localhost:3001) and try:
+
+| Input | Expected |
+|---|---|
+| `Buy milk` | ✅ Saved |
+| `<script>alert('xss')</script>` | 🚫 Blocked with `403` and `X-Argos-Verdict: block` |
+| `'; DROP TABLE users; --` | 🚫 Blocked |
 
 ---
 
