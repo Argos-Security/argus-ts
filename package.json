@@ -42,13 +42,18 @@
       "types": "./dist/middleware/next.d.ts",
       "import": "./dist/middleware/next.js",
       "require": "./dist/middleware/next.cjs"
+    },
+    "./middleware/supabase": {
+      "types": "./dist/middleware/supabase.d.ts",
+      "import": "./dist/middleware/supabase.js",
+      "require": "./dist/middleware/supabase.cjs"
     }
   },
   "files": [
     "dist"
   ],
   "scripts": {
-    "build": "tsup src/index.ts src/client.ts src/types.ts --format cjs,esm --outDir dist && tsup src/argos/middleware/express.ts src/argos/middleware/koa.ts src/argos/middleware/fastify.ts src/argos/middleware/next.ts --format cjs,esm --outDir dist/middleware",
+    "build": "tsup src/index.ts src/client.ts src/types.ts --format cjs,esm --outDir dist && tsup src/argos/middleware/express.ts src/argos/middleware/koa.ts src/argos/middleware/fastify.ts src/argos/middleware/next.ts src/argos/middleware/supabase.ts --format cjs,esm --outDir dist/middleware",
     "dev": "tsup --watch",
     "test": "vitest",
     "lint": "eslint src/",
