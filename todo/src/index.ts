@@ -74,6 +74,25 @@ import('argos-sdk').then(({ createClient: createArgosClient }) => {
       }
     });
 
+    // Argos admin: spec validator status
+    app.get('/api/argos/spec-status', (req, res) => {
+      const sv = (argosClient as any).specValidator;
+      res.json({
+        loaded:      sv.isLoaded,
+        last_fetch:  sv.lastFetchMs ? new Date(sv.lastFetchMs).toISOString() : null,
+        ttl_seconds: Math.floor(sv.ttlMs / 1000),
+        path_count:  sv.pathCount,
+      });
+    });
+
+    // Argos admin: run a manual spec validation
+    app.post('/api/argos/validate', async (req, res) => {
+      const { method = 'GET', path: reqPath = '/', body } = req.body ?? {};
+      const sv = (argosClient as any).specValidator;
+      const result = await sv.validate(method, reqPath, {}, {}, body);
+      res.json(result ?? { skipped: true, reason: 'spec not loaded' });
+    });
+
     app.listen(port, () => {
       console.log(`Server running on http://localhost:${port}`);
     });

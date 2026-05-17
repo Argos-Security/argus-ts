@@ -22,6 +22,11 @@ export class SpecValidator {
   private lastFetch: number = 0;
   private ttl = 60 * 60 * 1000; // 1 hour
 
+  get isLoaded(): boolean { return this.cachedSpec !== null; }
+  get lastFetchMs(): number { return this.lastFetch; }
+  get ttlMs(): number { return this.ttl; }
+  get pathCount(): number { return Object.keys(this.cachedSpec?.paths ?? {}).length; }
+
   constructor(baseURL: string, apiKey: string) {
     this.baseURL = baseURL;
     this.apiKey = apiKey;

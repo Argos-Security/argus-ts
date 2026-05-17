@@ -54,7 +54,7 @@ export class ArgosClient {
   private queueLock = false;
   private flushTimer?: NodeJS.Timeout;
   private readonly DEFAULT_FLUSH_INTERVAL = 5000;
-  private specValidator: SpecValidator;
+  public specValidator: SpecValidator;
 
 constructor(options: ArgosOptions) {
     this.config = {
