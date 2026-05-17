@@ -1,6 +1,8 @@
+var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __getOwnPropNames = Object.getOwnPropertyNames;
+var __getProtoOf = Object.getPrototypeOf;
 var __hasOwnProp = Object.prototype.hasOwnProperty;
 var __export = (target, all) => {
   for (var name in all)
@@ -14,6 +16,14 @@ var __copyProps = (to, from, except, desc) => {
   }
   return to;
 };
+var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+  // If the importer is in node compatibility mode or this is not an ESM
+  // file that has been converted to a CommonJS file using a Babel-
+  // compatible transform (i.e. "__esModule" has not been set), then set
+  // "default" to the CommonJS "module.exports" for node compatibility.
+  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+  mod
+));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
 // src/client.ts
@@ -130,6 +140,140 @@ function validateMetadata(metadata) {
   }
 }
 
+// src/spec/validator.ts
+var import_ajv = __toESM(require("ajv"), 1);
+var SpecValidator = class {
+  baseURL;
+  apiKey;
+  cachedSpec = null;
+  ajv;
+  lastFetch = 0;
+  ttl = 60 * 60 * 1e3;
+  // 1 hour
+  constructor(baseURL, apiKey) {
+    this.baseURL = baseURL;
+    this.apiKey = apiKey;
+    this.ajv = new import_ajv.default({ allErrors: true, strict: false });
+  }
+  async initialize() {
+    try {
+      await this.fetchAndLoad();
+    } catch (err) {
+      console.warn(`[Argos-SDK] Spec validator will retry/initialize on demand:`, err);
+    }
+  }
+  async fetchAndLoad() {
+    const url = `${this.baseURL}/api/v1/spec`;
+    const response = await fetch(url, {
+      method: "GET",
+      headers: {
+        "X-API-Key": this.apiKey,
+        "Content-Type": "application/json"
+      }
+    });
+    if (!response.ok) {
+      throw new Error(`failed to fetch spec: status ${response.status}`);
+    }
+    const data = await response.json();
+    if (!data.spec) {
+      throw new Error("fetched empty openapi spec");
+    }
+    this.cachedSpec = typeof data.spec === "string" ? JSON.parse(data.spec) : data.spec;
+    this.lastFetch = Date.now();
+    console.log(`[Argos-SDK] OpenAPI spec fetched and loaded successfully (${Object.keys(this.cachedSpec.paths || {}).length} paths)`);
+  }
+  async ensureFresh() {
+    const needRefresh = !this.cachedSpec || Date.now() - this.lastFetch > this.ttl;
+    if (needRefresh) {
+      try {
+        await this.fetchAndLoad();
+      } catch (err) {
+        console.warn(`[Argos-SDK] Background spec refresh failed:`, err);
+        this.lastFetch = Date.now() - this.ttl + 5 * 60 * 1e3;
+      }
+    }
+  }
+  async validate(method, path, headers, query, body) {
+    await this.ensureFresh();
+    if (!this.cachedSpec) {
+      return null;
+    }
+    const result = {
+      valid: true,
+      route_matched: false,
+      violations: []
+    };
+    const normalizedMethod = method.toLowerCase();
+    const paths = this.cachedSpec.paths || {};
+    let matchedPathPattern = null;
+    let pathItem = null;
+    for (const pattern of Object.keys(paths)) {
+      const reg = this.openApiPathToRegExp(pattern);
+      if (reg.test(path)) {
+        matchedPathPattern = pattern;
+        pathItem = paths[pattern];
+        break;
+      }
+    }
+    if (!matchedPathPattern || !pathItem) {
+      result.valid = false;
+      result.route_matched = false;
+      result.violations.push({
+        type: "UNKNOWN_ROUTE",
+        message: "No route matched in spec",
+        severity: 80
+      });
+      return result;
+    }
+    result.route_matched = true;
+    result.matched_path = matchedPathPattern;
+    const operation = pathItem[normalizedMethod];
+    if (!operation) {
+      result.valid = false;
+      result.violations.push({
+        type: "UNKNOWN_ROUTE",
+        message: `Method ${method} not allowed for path ${matchedPathPattern}`,
+        severity: 80
+      });
+      return result;
+    }
+    if (body && operation.requestBody) {
+      const content = operation.requestBody.content || {};
+      const jsonContent = content["application/json"];
+      if (jsonContent && jsonContent.schema) {
+        try {
+          const validateSchema = this.ajv.compile(jsonContent.schema);
+          const parsedBody = typeof body === "string" ? JSON.parse(body) : body;
+          const valid = validateSchema(parsedBody);
+          if (!valid && validateSchema.errors) {
+            result.valid = false;
+            for (const error of validateSchema.errors) {
+              result.violations.push({
+                type: "INVALID_BODY",
+                field: error.instancePath || error.schemaPath,
+                message: error.message || "invalid body structure",
+                severity: 50
+              });
+            }
+          }
+        } catch (err) {
+          result.valid = false;
+          result.violations.push({
+            type: "TYPE_MISMATCH",
+            message: `Body schema compilation/validation error: ${err.message}`,
+            severity: 30
+          });
+        }
+      }
+    }
+    return result;
+  }
+  openApiPathToRegExp(path) {
+    const pattern = path.replace(/\{([^}]+)\}/g, "([^/]+)");
+    return new RegExp(`^${pattern}$`);
+  }
+};
+
 // src/client.ts
 var DEFAULT_BASE_URL = "https://api.argossecops.com";
 var DEFAULT_TIMEOUT = 3e4;
@@ -148,6 +292,7 @@ var ArgosClient = class _ArgosClient {
   queueLock = false;
   flushTimer;
   DEFAULT_FLUSH_INTERVAL = 5e3;
+  specValidator;
   constructor(options) {
     this.config = {
       apiKey: options.apiKey,
@@ -167,6 +312,9 @@ var ArgosClient = class _ArgosClient {
       trustedProxies: options.trustedProxies ?? [],
       environmentId: options.environmentId ?? ""
     };
+    this.specValidator = new SpecValidator(this.config.baseURL, this.config.apiKey);
+    this.specValidator.initialize().catch(() => {
+    });
     if (this.config.queueSize > 0) {
       this.startAutoFlush(options.flushInterval ?? this.DEFAULT_FLUSH_INTERVAL);
     }
@@ -361,6 +509,7 @@ var ArgosClient = class _ArgosClient {
    */
   async ingest(payload, metadata) {
     const packet = this._preparePacket(payload, metadata);
+    await this.validateSpecLocally(packet);
     validateMetadata(packet.metadata);
     console.log("[Argos] Ingest packet:", JSON.stringify(packet));
     const response = await this.request("POST", "/api/v1/ingest", packet);
@@ -386,6 +535,7 @@ var ArgosClient = class _ArgosClient {
    */
   async ingestBatch(payloads, metadata) {
     const packets = payloads.map((p, i) => this._preparePacket(p, metadata ? metadata[i] : void 0));
+    await Promise.all(packets.map((p) => this.validateSpecLocally(p)));
     packets.forEach((p) => validateMetadata(p.metadata));
     const data = {
       events: packets.map((p) => ({
@@ -569,6 +719,31 @@ var ArgosClient = class _ArgosClient {
     };
     const response = await this.request("POST", "/api/v1/proxy", data);
     return response;
+  }
+  async validateSpecLocally(packet) {
+    if (!this.specValidator) {
+      return;
+    }
+    try {
+      const payload = packet.payload;
+      const event = payload.event || {};
+      const method = event.method;
+      const path = event.path;
+      if (!method || !path) {
+        return;
+      }
+      const data = payload.data || {};
+      const headers = data.headers || {};
+      const query = data.query || {};
+      const body = data.body;
+      const res = await this.specValidator.validate(method, path, headers, query, body);
+      if (res) {
+        packet.metadata.sdk_validation = JSON.stringify(res);
+        console.log(`[Argos-SDK] Event validated locally: valid=${res.valid} route_matched=${res.route_matched}`);
+      }
+    } catch (err) {
+      console.warn(`[Argos-SDK] Event local validation skipped or failed:`, err);
+    }
   }
   /**
    * Internal helper to ensure all ingestion calls have consistent structure.

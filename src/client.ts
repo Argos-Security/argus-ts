@@ -29,6 +29,7 @@ import {
   BlocklistEntry,
 } from './types';
 import { validateMetadata } from './validation/validator';
+import { SpecValidator } from './spec/validator';
 
 const DEFAULT_BASE_URL = 'https://api.argossecops.com';
 const DEFAULT_TIMEOUT = 30000;
@@ -53,6 +54,7 @@ export class ArgosClient {
   private queueLock = false;
   private flushTimer?: NodeJS.Timeout;
   private readonly DEFAULT_FLUSH_INTERVAL = 5000;
+  private specValidator: SpecValidator;
 
 constructor(options: ArgosOptions) {
     this.config = {
@@ -73,6 +75,9 @@ constructor(options: ArgosOptions) {
       trustedProxies: options.trustedProxies ?? [],
       environmentId: options.environmentId ?? '',
     };
+
+    this.specValidator = new SpecValidator(this.config.baseURL, this.config.apiKey);
+    this.specValidator.initialize().catch(() => {});
 
     if (this.config.queueSize > 0) {
       this.startAutoFlush(options.flushInterval ?? this.DEFAULT_FLUSH_INTERVAL);
@@ -314,6 +319,7 @@ constructor(options: ArgosOptions) {
     metadata?: Record<string, string>
   ): Promise<Event> {
     const packet = this._preparePacket(payload, metadata);
+    await this.validateSpecLocally(packet);
     
     // Validate metadata before sending
     validateMetadata(packet.metadata);
@@ -354,6 +360,7 @@ constructor(options: ArgosOptions) {
     metadata?: Record<string, string>[]
   ): Promise<Event[]> {
     const packets = payloads.map((p, i) => this._preparePacket(p, metadata ? metadata[i] : undefined));
+    await Promise.all(packets.map(p => this.validateSpecLocally(p)));
     
     // Validate all metadata
     packets.forEach(p => validateMetadata(p.metadata));
@@ -566,6 +573,36 @@ constructor(options: ArgosOptions) {
 
     const response = await this.request<ProxyResponse>('POST', '/api/v1/proxy', data);
     return response;
+  }
+
+  private async validateSpecLocally(packet: { payload: Record<string, unknown>; metadata: Record<string, string> }): Promise<void> {
+    if (!this.specValidator) {
+      return;
+    }
+
+    try {
+      const payload = packet.payload;
+      const event = (payload.event || {}) as Record<string, any>;
+      const method = event.method;
+      const path = event.path;
+
+      if (!method || !path) {
+        return;
+      }
+
+      const data = (payload.data || {}) as Record<string, any>;
+      const headers = (data.headers || {}) as Record<string, string>;
+      const query = (data.query || {}) as Record<string, string>;
+      const body = data.body;
+
+      const res = await this.specValidator.validate(method, path, headers, query, body);
+      if (res) {
+        packet.metadata.sdk_validation = JSON.stringify(res);
+        console.log(`[Argos-SDK] Event validated locally: valid=${res.valid} route_matched=${res.route_matched}`);
+      }
+    } catch (err) {
+      console.warn(`[Argos-SDK] Event local validation skipped or failed:`, err);
+    }
   }
 
   /**
