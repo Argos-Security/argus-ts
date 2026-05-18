@@ -27,7 +27,7 @@ export function createExpressMiddleware(
   const {
     mode = 'async',
     includeHeaders = true,
-    includeBody = false,
+    includeBody = true,
     excludePaths = DEFAULT_EXCLUDE_PATHS,
     identityHeader = 'X-User-ID',
     checkBlocklist = true,
@@ -87,12 +87,12 @@ export function createExpressMiddleware(
 
     try {
       if (mode === 'sync') {
-        const event = await client.ingest(payload, { 
+        const event = await client.ingest(payload, {
           source: 'middleware-express-sync',
           client_ip: clientIp,
           env_id: environmentId,
         });
-        
+
         const signal = event.verdict || event.signal || 'ALLOW';
         const verdict = signal.toLowerCase() === 'block' ? 'block' : 'allow';
         const reason = event.anomaly_score !== undefined 

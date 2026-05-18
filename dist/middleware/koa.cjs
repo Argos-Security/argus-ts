@@ -125,7 +125,7 @@ function createKoaMiddleware(options) {
       }
     }
     let requestBody = null;
-    if (options.includeBody && ctx.request.body) {
+    if (options.includeBody !== false && ctx.request.body) {
       requestBody = typeof ctx.request.body === "string" ? ctx.request.body : JSON.stringify(ctx.request.body);
     }
     const payload = {

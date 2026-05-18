@@ -3,6 +3,7 @@
  */
 
 import { FastifyRequest, FastifyReply, FastifyPluginCallback } from 'fastify';
+import fp from 'fastify-plugin';
 import { ArgosClient } from '../client';
 import { Decision } from '../types';
 import { extractClientIp } from '../utils/ip';
@@ -19,7 +20,9 @@ export interface FastifyMiddlewareOptions {
 
 const DEFAULT_EXCLUDE_PATHS = ['/health', '/metrics', '/_health'];
 
-export const createFastifyMiddleware: FastifyPluginCallback<FastifyMiddlewareOptions> = async (
+// Wrapped in fastify-plugin so the preHandler hook bubbles up to the parent
+// Fastify instance — otherwise Fastify's encapsulation would silently hide it.
+export const createFastifyMiddleware = fp<FastifyMiddlewareOptions>(async (
   fastify,
   options
 ) => {
@@ -59,7 +62,7 @@ export const createFastifyMiddleware: FastifyPluginCallback<FastifyMiddlewareOpt
     }
 
     let requestBody: string | null = null;
-    if (options.includeBody && (request as any).body) {
+    if ((options.includeBody !== false) && (request as any).body) {
       requestBody = typeof (request as any).body === 'string' ? (request as any).body : JSON.stringify((request as any).body);
     }
 
@@ -122,7 +125,10 @@ export const createFastifyMiddleware: FastifyPluginCallback<FastifyMiddlewareOpt
     reply.header('X-Argos-Verdict', decision?.verdict || 'allow');
     reply.header('X-Argos-Reason', decision?.reason || (mode === 'async' ? 'async_pending' : 'sync_complete'));
   });
-};
+}, {
+  name: 'argos-fastify',
+  fastify: '>=4.x',
+});
 
 function getClientIp(request: FastifyRequest, trustedProxies?: string[]): string {
   const directIp = request.ip || 'unknown';

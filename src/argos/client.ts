@@ -78,6 +78,13 @@ export class ArgosClient {
     if (this.config.queueSize > 0) {
       this.startAutoFlush(options.flushInterval ?? this.DEFAULT_FLUSH_INTERVAL);
     }
+
+    // Auto-detect environment_id in the background. Backend requires
+    // X-Environment-ID header on every ingest call; this matches the
+    // Go/Python/Ruby SDKs which auto-init in a background thread.
+    if (!this.config.environmentId) {
+      this.detectEnvironmentId().catch(() => { /* swallow */ });
+    }
   }
 
   async initialize(): Promise<void> {

@@ -3,8 +3,9 @@ import {
 } from "./chunk-JB44OFLE.js";
 
 // src/argos/middleware/fastify.ts
+import fp from "fastify-plugin";
 var DEFAULT_EXCLUDE_PATHS = ["/health", "/metrics", "/_health"];
-var createFastifyMiddleware = async (fastify, options) => {
+var createFastifyMiddleware = fp(async (fastify, options) => {
   const clientConfig = options.client.getConfig();
   const {
     client,
@@ -36,7 +37,7 @@ var createFastifyMiddleware = async (fastify, options) => {
       }
     }
     let requestBody = null;
-    if (options.includeBody && request.body) {
+    if (options.includeBody !== false && request.body) {
       requestBody = typeof request.body === "string" ? request.body : JSON.stringify(request.body);
     }
     const payload = {
@@ -90,7 +91,10 @@ var createFastifyMiddleware = async (fastify, options) => {
     reply.header("X-Argos-Verdict", (decision == null ? void 0 : decision.verdict) || "allow");
     reply.header("X-Argos-Reason", (decision == null ? void 0 : decision.reason) || (mode === "async" ? "async_pending" : "sync_complete"));
   });
-};
+}, {
+  name: "argos-fastify",
+  fastify: ">=4.x"
+});
 function getClientIp(request, trustedProxies) {
   const directIp = request.ip || "unknown";
   return extractClientIp(

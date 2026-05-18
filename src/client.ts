@@ -79,6 +79,14 @@ constructor(options: ArgosOptions) {
     this.specValidator = new SpecValidator(this.config.baseURL, this.config.apiKey);
     this.specValidator.initialize().catch(() => {});
 
+    // Auto-detect environment_id in the background. The backend now
+    // requires the X-Environment-ID header on every ingest call, so this
+    // must run on plain `new ArgosClient(...)` — matches the Go/Python/Ruby
+    // SDKs which auto-init in a background thread.
+    if (!this.config.environmentId) {
+      this.detectEnvironmentId().catch(() => { /* swallow — fail open */ });
+    }
+
     if (this.config.queueSize > 0) {
       this.startAutoFlush(options.flushInterval ?? this.DEFAULT_FLUSH_INTERVAL);
     }

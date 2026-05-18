@@ -390,6 +390,10 @@ var ArgosClient = class _ArgosClient {
     if (this.config.queueSize > 0) {
       this.startAutoFlush(options.flushInterval ?? this.DEFAULT_FLUSH_INTERVAL);
     }
+    if (!this.config.environmentId) {
+      this.detectEnvironmentId().catch(() => {
+      });
+    }
   }
   async initialize() {
     if (!this.config.environmentId) {
@@ -792,7 +796,7 @@ function createExpressMiddleware(client, options = {}) {
   const {
     mode = "async",
     includeHeaders = true,
-    includeBody = false,
+    includeBody = true,
     excludePaths = DEFAULT_EXCLUDE_PATHS,
     identityHeader = "X-User-ID",
     checkBlocklist = true
@@ -902,8 +906,9 @@ function getUserId(req, header) {
 }
 
 // src/argos/middleware/fastify.ts
+import fp from "fastify-plugin";
 var DEFAULT_EXCLUDE_PATHS2 = ["/health", "/metrics", "/_health"];
-var createFastifyMiddleware = async (fastify, options) => {
+var createFastifyMiddleware = fp(async (fastify, options) => {
   const clientConfig = options.client.getConfig();
   const {
     client,
@@ -935,7 +940,7 @@ var createFastifyMiddleware = async (fastify, options) => {
       }
     }
     let requestBody = null;
-    if (options.includeBody && request.body) {
+    if (options.includeBody !== false && request.body) {
       requestBody = typeof request.body === "string" ? request.body : JSON.stringify(request.body);
     }
     const payload = {
@@ -989,7 +994,10 @@ var createFastifyMiddleware = async (fastify, options) => {
     reply.header("X-Argos-Verdict", (decision == null ? void 0 : decision.verdict) || "allow");
     reply.header("X-Argos-Reason", (decision == null ? void 0 : decision.reason) || (mode === "async" ? "async_pending" : "sync_complete"));
   });
-};
+}, {
+  name: "argos-fastify",
+  fastify: ">=4.x"
+});
 function getClientIp2(request, trustedProxies) {
   const directIp = request.ip || "unknown";
   return extractClientIp(
@@ -1038,7 +1046,7 @@ function createKoaMiddleware(options) {
       }
     }
     let requestBody = null;
-    if (options.includeBody && ctx.request.body) {
+    if (options.includeBody !== false && ctx.request.body) {
       requestBody = typeof ctx.request.body === "string" ? ctx.request.body : JSON.stringify(ctx.request.body);
     }
     const payload = {

@@ -32,6 +32,7 @@ __export(fastify_exports, {
   createFastifyMiddleware: () => createFastifyMiddleware
 });
 module.exports = __toCommonJS(fastify_exports);
+var import_fastify_plugin = __toESM(require("fastify-plugin"), 1);
 
 // src/argos/utils/ip.ts
 var net = __toESM(require("net"), 1);
@@ -94,7 +95,7 @@ function extractClientIp(directIpStr, xForwardedFor, xRealIp, trustedProxies) {
 
 // src/argos/middleware/fastify.ts
 var DEFAULT_EXCLUDE_PATHS = ["/health", "/metrics", "/_health"];
-var createFastifyMiddleware = async (fastify, options) => {
+var createFastifyMiddleware = (0, import_fastify_plugin.default)(async (fastify, options) => {
   const clientConfig = options.client.getConfig();
   const {
     client,
@@ -126,7 +127,7 @@ var createFastifyMiddleware = async (fastify, options) => {
       }
     }
     let requestBody = null;
-    if (options.includeBody && request.body) {
+    if (options.includeBody !== false && request.body) {
       requestBody = typeof request.body === "string" ? request.body : JSON.stringify(request.body);
     }
     const payload = {
@@ -180,7 +181,10 @@ var createFastifyMiddleware = async (fastify, options) => {
     reply.header("X-Argos-Verdict", (decision == null ? void 0 : decision.verdict) || "allow");
     reply.header("X-Argos-Reason", (decision == null ? void 0 : decision.reason) || (mode === "async" ? "async_pending" : "sync_complete"));
   });
-};
+}, {
+  name: "argos-fastify",
+  fastify: ">=4.x"
+});
 function getClientIp(request, trustedProxies) {
   const directIp = request.ip || "unknown";
   return extractClientIp(

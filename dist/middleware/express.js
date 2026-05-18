@@ -9,7 +9,7 @@ function createExpressMiddleware(client, options = {}) {
   const {
     mode = "async",
     includeHeaders = true,
-    includeBody = false,
+    includeBody = true,
     excludePaths = DEFAULT_EXCLUDE_PATHS,
     identityHeader = "X-User-ID",
     checkBlocklist = true

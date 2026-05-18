@@ -20,6 +20,19 @@ var SpecValidator = class {
   lastFetch = 0;
   ttl = 60 * 60 * 1e3;
   // 1 hour
+  get isLoaded() {
+    return this.cachedSpec !== null;
+  }
+  get lastFetchMs() {
+    return this.lastFetch;
+  }
+  get ttlMs() {
+    return this.ttl;
+  }
+  get pathCount() {
+    var _a;
+    return Object.keys(((_a = this.cachedSpec) == null ? void 0 : _a.paths) ?? {}).length;
+  }
   constructor(baseURL, apiKey) {
     this.baseURL = baseURL;
     this.apiKey = apiKey;
@@ -185,6 +198,10 @@ var ArgosClient = class _ArgosClient {
     this.specValidator = new SpecValidator(this.config.baseURL, this.config.apiKey);
     this.specValidator.initialize().catch(() => {
     });
+    if (!this.config.environmentId) {
+      this.detectEnvironmentId().catch(() => {
+      });
+    }
     if (this.config.queueSize > 0) {
       this.startAutoFlush(options.flushInterval ?? this.DEFAULT_FLUSH_INTERVAL);
     }

@@ -56,7 +56,7 @@ export function createKoaMiddleware(options: KoaMiddlewareOptions) {
     }
 
     let requestBody: string | null = null;
-    if ((options as any).includeBody && (ctx.request as any).body) {
+    if (((options as any).includeBody !== false) && (ctx.request as any).body) {
       requestBody = typeof (ctx.request as any).body === 'string' ? (ctx.request as any).body : JSON.stringify((ctx.request as any).body);
     }
 
