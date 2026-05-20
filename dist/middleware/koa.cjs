@@ -26,23 +26,20 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// src/argos/middleware/koa.ts
+// src/middleware/koa.ts
 var koa_exports = {};
 __export(koa_exports, {
   createKoaMiddleware: () => createKoaMiddleware
 });
 module.exports = __toCommonJS(koa_exports);
 
-// src/argos/utils/ip.ts
+// src/utils/ip.ts
 var net = __toESM(require("net"), 1);
 function ipToLong(ip) {
   return ip.split(".").reduce((long, octet) => (long << 8) + parseInt(octet, 10), 0) >>> 0;
 }
 function normalizeIp(ip) {
-  if (ip.startsWith("::ffff:")) {
-    return ip.substring(7);
-  }
-  return ip;
+  return ip.startsWith("::ffff:") ? ip.substring(7) : ip;
 }
 function isIpInCidr(ipStr, cidr) {
   const ip = normalizeIp(ipStr);
@@ -64,35 +61,25 @@ function isIpInCidr(ipStr, cidr) {
 }
 function extractClientIp(directIpStr, xForwardedFor, xRealIp, trustedProxies) {
   const directIp = normalizeIp(directIpStr || "unknown");
-  if (!trustedProxies || trustedProxies.length === 0) {
-    return directIp;
-  }
+  if (!trustedProxies || trustedProxies.length === 0) return directIp;
   const isTrusted = trustedProxies.some((cidr) => isIpInCidr(directIp, cidr));
-  if (!isTrusted) {
-    return directIp;
-  }
+  if (!isTrusted) return directIp;
   if (xForwardedFor) {
     const headerStr = Array.isArray(xForwardedFor) ? xForwardedFor[0] : xForwardedFor;
     const parts = headerStr.split(",").map((s) => s.trim()).filter(Boolean);
     for (const part of parts) {
-      const normalizedPart = normalizeIp(part);
-      if (!trustedProxies.some((cidr) => isIpInCidr(normalizedPart, cidr))) {
-        if (net.isIP(normalizedPart)) {
-          return normalizedPart;
-        }
-      }
+      const np = normalizeIp(part);
+      if (!trustedProxies.some((cidr) => isIpInCidr(np, cidr)) && net.isIP(np)) return np;
     }
   }
   if (xRealIp) {
     const realIp = normalizeIp(Array.isArray(xRealIp) ? xRealIp[0] : xRealIp);
-    if (net.isIP(realIp)) {
-      return realIp;
-    }
+    if (net.isIP(realIp)) return realIp;
   }
   return directIp;
 }
 
-// src/argos/middleware/koa.ts
+// src/middleware/koa.ts
 var DEFAULT_EXCLUDE_PATHS = ["/health", "/metrics", "/_health"];
 function createKoaMiddleware(options) {
   const clientConfig = options.client.getConfig();
@@ -161,6 +148,8 @@ function createKoaMiddleware(options) {
         const decision2 = { verdict, reason };
         ctx.argosDecision = decision2;
         if (verdict === "block") {
+          ctx.set("X-Argos-Verdict", "block");
+          ctx.set("X-Argos-Reason", reason);
           ctx.status = 403;
           ctx.body = { error: "blocked", reason };
           return;

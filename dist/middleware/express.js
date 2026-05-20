@@ -1,8 +1,8 @@
 import {
   extractClientIp
-} from "./chunk-JB44OFLE.js";
+} from "./chunk-6OWFZZM2.js";
 
-// src/argos/middleware/express.ts
+// src/middleware/express.ts
 var DEFAULT_EXCLUDE_PATHS = ["/health", "/metrics", "/_health"];
 function createExpressMiddleware(client, options = {}) {
   const clientConfig = client.getConfig();
@@ -72,6 +72,8 @@ function createExpressMiddleware(client, options = {}) {
         const decision = { verdict, reason };
         req.argosDecision = decision;
         if (verdict === "block") {
+          res.setHeader("X-Argos-Verdict", "block");
+          res.setHeader("X-Argos-Reason", reason);
           return res.status(403).json({
             error: "blocked",
             reason

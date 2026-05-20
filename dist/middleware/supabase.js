@@ -1,4 +1,4 @@
-// src/argos/middleware/supabase.ts
+// src/middleware/supabase.ts
 var DEFAULT_EXCLUDE_PATHS = ["/health", "/_health"];
 function createSupabaseMiddleware(client, options = {}) {
   const {

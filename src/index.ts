@@ -1,78 +1,95 @@
 /**
- * Argos Security SDK
- * 
- * A production-grade TypeScript/JavaScript SDK for Argos security services.
- * 
- * Features:
- * - Production Ready: Circuit breaker, retry with exponential backoff
- * - Framework Middleware: Express, Fastify, Koa, Next.js
- * - Offline Resilience: Local event queue
- * - Full TypeScript support
- * 
- * @example
- * import { createClient } from '@argos.dev/sdk';
- * 
- * const client = createClient({
- *   apiKey: 'argos_env_...',
- *   baseURL: 'https://api.your-argos-deployment.com'
- * });
- * 
- * // Ingest event
- * const event = await client.ingest({
- *   event_type: 'login',
- *   user_id: 'user123',
- *   status: 'success'
- * });
- * 
- * // Get decision
- * const decision = await client.getDecision(event.id);
- * if (decision.verdict === 'block') {
- *   console.log('Blocked:', decision.reason);
- * }
+ * Argos Security SDK — TypeScript / JavaScript.
+ *
+ * Hexagonal architecture:
+ *   • domain/        — pure business logic, no I/O
+ *   • ports/         — inbound + outbound interfaces
+ *   • application/   — use cases composing the ports
+ *   • adapters/http/ — concrete outbound port implementations (fetch)
+ *   • composition/   — ArgosClient facade
+ *   • middleware/    — framework driving adapters (express, fastify, …)
  */
 
-export { ArgosClient, createClient, createClientSync, argosClient } from './argos/client';
+// ─── Composition root + factories ───────────────────────────────────────
+export {
+  ArgosClient, createClient, createClientSync, argosClient,
+  type ArgosClientPorts,
+} from './composition/argos-client';
 
-export type { 
-  ArgosOptions,
-  ArgosConfig,
-  ProxyOptions,
-  ProxyResponse,
-  ProxySecurityResult,
-} from './argos/types';
+// ─── Domain ─────────────────────────────────────────────────────────────
+export type {
+  ArgosOptions, ArgosConfig, ProxyOptions, ProxyResponse, ProxySecurityResult,
+} from './domain/configuration';
 
-export { 
-  isAllowed,
-  isBlocked,
-  isPending,
-} from './argos/models/decision';
+export {
+  ArgosError, ArgosAPIError, ArgosAuthenticationError, ArgosRateLimitError,
+  ArgosTimeoutError, ArgosCircuitOpenError, ArgosValidationError, ArgosQueueFullError,
+  CircuitOpenError,
+} from './domain/errors';
 
-export { Event, normalizeEventResponse } from './argos/models/event';
+export {
+  Event, normalizeEventResponse,
+  type EventData, type Session, type Investigation,
+  type BlockStatus, type BlocklistEntry,
+  Decision, isAllowed, isBlocked, isPending,
+  Verdict, VERDICT_ALLOW, VERDICT_BLOCK, VERDICT_PENDING, VERDICT_FLAG,
+} from './domain/models';
 
-export type { BlockStatus, BlocklistEntry } from './argos/models/event';
+export {
+  CircuitBreaker, type CircuitBreakerConfig,
+  RetryStrategy, RetryCalculator, calculateDelay,
+  type RetryConfig,
+} from './domain/resilience';
 
-export { 
-  ArgosError,
-  ArgosAPIError,
-  ArgosAuthenticationError,
-  ArgosRateLimitError,
-  ArgosTimeoutError,
-  ArgosCircuitOpenError,
-  ArgosValidationError,
-} from './argos/utils/errors';
+export { BlocklistCache } from './domain/caching';
 
-export { CircuitBreaker, CircuitOpenError } from './argos/core/circuit';
+export {
+  type SDKValidationResult, type SDKValidationViolation,
+  OpenApiSpec, OpenApiValidator,
+  validateMetadata, validateRFC3339, validateIP, validateUUID,
+} from './domain/validation';
 
-export { RetryStrategy, RetryCalculator, calculateDelay } from './argos/core/retry';
+// ─── Ports (for tests + custom adapters) ────────────────────────────────
+export {
+  type ArgosTransport, type TransportRequest, type TransportResponse, isSuccess,
+  type SpecSource,
+  type Clock, SystemClock,
+  type Diagnostics, ConsoleDiagnostics, NullDiagnostics,
+} from './ports/outbound';
 
-export { HTTPTransport, TransportError } from './argos/core/transport';
+export type { IArgosClient } from './ports/inbound';
 
-export { BlocklistManager } from './argos/core/blocklist';
+// ─── Application services ───────────────────────────────────────────────
+export { SpecValidationService } from './application/services/spec-validation-service';
 
-export { createExpressMiddleware, type ExpressMiddlewareOptions } from './argos/middleware/express';
+// ─── Adapters (advanced) ────────────────────────────────────────────────
+export { FetchArgosTransport } from './adapters/http/fetch-transport';
+export { FetchSpecSource     } from './adapters/http/fetch-spec-source';
 
-export { createFastifyMiddleware as argusFastify, type FastifyMiddlewareOptions } from './argos/middleware/fastify';
+// ─── Middlewares ────────────────────────────────────────────────────────
+export {
+  createExpressMiddleware, type ExpressMiddlewareOptions,
+} from './middleware/express';
+export {
+  createFastifyMiddleware, type FastifyMiddlewareOptions,
+  createFastifyMiddleware as argusFastify,
+} from './middleware/fastify';
+export {
+  createKoaMiddleware, type KoaMiddlewareOptions,
+} from './middleware/koa';
 
-export { createKoaMiddleware, type KoaMiddlewareOptions } from './argos/middleware/koa';
+// ─── Legacy aliases (kept for backwards compat) ─────────────────────────
+/** @deprecated use `FetchArgosTransport` instead. */
+export { FetchArgosTransport as HTTPTransport } from './adapters/http/fetch-transport';
 
-export const version = '1.0.0';
+export class TransportError extends Error {
+  constructor(message: string, public statusCode?: number, public response?: string) {
+    super(message);
+    this.name = 'TransportError';
+  }
+}
+
+/** @deprecated functionality split into `CheckAccessUseCase` and `BlockEntityUseCase`. */
+export { BlockEntityUseCase as BlocklistManager } from './application/use-cases/block-entity';
+
+export const version = '1.1.6';

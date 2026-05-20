@@ -1,4 +1,10 @@
 import {
+  Decision,
+  isAllowed,
+  isBlocked,
+  isPending
+} from "./chunk-R4ZLI5FH.js";
+import {
   ArgosAPIError,
   ArgosAuthenticationError,
   ArgosCircuitOpenError,
@@ -6,10 +12,8 @@ import {
   ArgosRateLimitError,
   ArgosTimeoutError,
   ArgosValidationError,
-  isAllowed,
-  isBlocked,
-  isPending
-} from "./chunk-RYVGYMZA.js";
+  Event
+} from "./chunk-6IWR75EG.js";
 export {
   ArgosAPIError,
   ArgosAuthenticationError,
@@ -18,6 +22,8 @@ export {
   ArgosRateLimitError,
   ArgosTimeoutError,
   ArgosValidationError,
+  Decision,
+  Event,
   isAllowed,
   isBlocked,
   isPending

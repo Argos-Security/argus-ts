@@ -1,8 +1,8 @@
 import {
   extractClientIp
-} from "./chunk-JB44OFLE.js";
+} from "./chunk-6OWFZZM2.js";
 
-// src/argos/middleware/fastify.ts
+// src/middleware/fastify.ts
 import fp from "fastify-plugin";
 var DEFAULT_EXCLUDE_PATHS = ["/health", "/metrics", "/_health"];
 var createFastifyMiddleware = fp(async (fastify, options) => {

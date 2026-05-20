@@ -26,7 +26,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// src/argos/middleware/fastify.ts
+// src/middleware/fastify.ts
 var fastify_exports = {};
 __export(fastify_exports, {
   createFastifyMiddleware: () => createFastifyMiddleware
@@ -34,16 +34,13 @@ __export(fastify_exports, {
 module.exports = __toCommonJS(fastify_exports);
 var import_fastify_plugin = __toESM(require("fastify-plugin"), 1);
 
-// src/argos/utils/ip.ts
+// src/utils/ip.ts
 var net = __toESM(require("net"), 1);
 function ipToLong(ip) {
   return ip.split(".").reduce((long, octet) => (long << 8) + parseInt(octet, 10), 0) >>> 0;
 }
 function normalizeIp(ip) {
-  if (ip.startsWith("::ffff:")) {
-    return ip.substring(7);
-  }
-  return ip;
+  return ip.startsWith("::ffff:") ? ip.substring(7) : ip;
 }
 function isIpInCidr(ipStr, cidr) {
   const ip = normalizeIp(ipStr);
@@ -65,35 +62,25 @@ function isIpInCidr(ipStr, cidr) {
 }
 function extractClientIp(directIpStr, xForwardedFor, xRealIp, trustedProxies) {
   const directIp = normalizeIp(directIpStr || "unknown");
-  if (!trustedProxies || trustedProxies.length === 0) {
-    return directIp;
-  }
+  if (!trustedProxies || trustedProxies.length === 0) return directIp;
   const isTrusted = trustedProxies.some((cidr) => isIpInCidr(directIp, cidr));
-  if (!isTrusted) {
-    return directIp;
-  }
+  if (!isTrusted) return directIp;
   if (xForwardedFor) {
     const headerStr = Array.isArray(xForwardedFor) ? xForwardedFor[0] : xForwardedFor;
     const parts = headerStr.split(",").map((s) => s.trim()).filter(Boolean);
     for (const part of parts) {
-      const normalizedPart = normalizeIp(part);
-      if (!trustedProxies.some((cidr) => isIpInCidr(normalizedPart, cidr))) {
-        if (net.isIP(normalizedPart)) {
-          return normalizedPart;
-        }
-      }
+      const np = normalizeIp(part);
+      if (!trustedProxies.some((cidr) => isIpInCidr(np, cidr)) && net.isIP(np)) return np;
     }
   }
   if (xRealIp) {
     const realIp = normalizeIp(Array.isArray(xRealIp) ? xRealIp[0] : xRealIp);
-    if (net.isIP(realIp)) {
-      return realIp;
-    }
+    if (net.isIP(realIp)) return realIp;
   }
   return directIp;
 }
 
-// src/argos/middleware/fastify.ts
+// src/middleware/fastify.ts
 var DEFAULT_EXCLUDE_PATHS = ["/health", "/metrics", "/_health"];
 var createFastifyMiddleware = (0, import_fastify_plugin.default)(async (fastify, options) => {
   const clientConfig = options.client.getConfig();

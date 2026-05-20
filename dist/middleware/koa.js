@@ -1,8 +1,8 @@
 import {
   extractClientIp
-} from "./chunk-JB44OFLE.js";
+} from "./chunk-6OWFZZM2.js";
 
-// src/argos/middleware/koa.ts
+// src/middleware/koa.ts
 var DEFAULT_EXCLUDE_PATHS = ["/health", "/metrics", "/_health"];
 function createKoaMiddleware(options) {
   const clientConfig = options.client.getConfig();
@@ -71,6 +71,8 @@ function createKoaMiddleware(options) {
         const decision2 = { verdict, reason };
         ctx.argosDecision = decision2;
         if (verdict === "block") {
+          ctx.set("X-Argos-Verdict", "block");
+          ctx.set("X-Argos-Reason", reason);
           ctx.status = 403;
           ctx.body = { error: "blocked", reason };
           return;

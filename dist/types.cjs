@@ -26,11 +26,100 @@ __export(types_exports, {
   ArgosRateLimitError: () => ArgosRateLimitError,
   ArgosTimeoutError: () => ArgosTimeoutError,
   ArgosValidationError: () => ArgosValidationError,
+  Decision: () => Decision,
+  Event: () => Event,
   isAllowed: () => isAllowed,
   isBlocked: () => isBlocked,
   isPending: () => isPending
 });
 module.exports = __toCommonJS(types_exports);
+
+// src/domain/models/event.ts
+var Event = class {
+  id;
+  eventId;
+  sessionId;
+  environmentId;
+  time;
+  payload;
+  session;
+  environment;
+  decision;
+  investigations;
+  signal;
+  anomalyScore;
+  constructor(data) {
+    this.id = data.id ?? data.event_id ?? null;
+    this.eventId = data.event_id ?? null;
+    this.sessionId = data.session_id ?? null;
+    this.environmentId = data.environment_id ?? null;
+    this.time = data.time ?? null;
+    this.payload = data.payload ?? null;
+    this.session = data.session ?? null;
+    this.environment = data.environment ?? null;
+    this.decision = data.decision ?? null;
+    this.investigations = data.investigations ?? null;
+    const rawSignal = data.signal ?? data["verdict"];
+    this.signal = rawSignal ?? null;
+    this.anomalyScore = data.anomaly_score ?? null;
+  }
+  /** Normalised verdict — checks signal, then decision.verdict, then 'pending'. */
+  get verdict() {
+    var _a;
+    return this.signal ?? ((_a = this.decision) == null ? void 0 : _a.verdict) ?? "pending";
+  }
+  get eventType() {
+    if (this.payload && typeof this.payload === "object") {
+      return this.payload.event_type ?? "unknown";
+    }
+    return "unknown";
+  }
+};
+
+// src/domain/models/decision.ts
+var InvalidVerdictError = class extends Error {
+  constructor(verdict) {
+    super(`Invalid verdict '${verdict}'. Must be one of: allow, block, pending`);
+    this.name = "InvalidVerdictError";
+  }
+};
+var VALID_VERDICTS = /* @__PURE__ */ new Set(["allow", "block", "pending"]);
+var Decision = class _Decision {
+  verdict;
+  reason;
+  constructor(data) {
+    const normalized = data.verdict.toLowerCase();
+    if (!VALID_VERDICTS.has(normalized)) throw new InvalidVerdictError(data.verdict);
+    this.verdict = normalized;
+    this.reason = data.reason ?? "";
+  }
+  get isAllowed() {
+    return this.verdict === "allow";
+  }
+  get isBlocked() {
+    return this.verdict === "block";
+  }
+  get isPending() {
+    return this.verdict === "pending";
+  }
+  toDict() {
+    return { verdict: this.verdict, reason: this.reason };
+  }
+  static fromAPI(data) {
+    return new _Decision({ verdict: data.verdict ?? "pending", reason: data.reason ?? "" });
+  }
+};
+function isAllowed(d) {
+  return d.verdict === "allow";
+}
+function isBlocked(d) {
+  return d.verdict === "block";
+}
+function isPending(d) {
+  return d.verdict === "pending";
+}
+
+// src/domain/errors/index.ts
 var ArgosError = class extends Error {
   constructor(message) {
     super(message);
@@ -68,26 +157,21 @@ var ArgosTimeoutError = class extends ArgosError {
   }
 };
 var ArgosCircuitOpenError = class extends ArgosError {
-  constructor(message) {
+  constructor(message = "Circuit breaker is open") {
     super(message);
     this.name = "ArgosCircuitOpenError";
   }
 };
 var ArgosValidationError = class extends ArgosError {
-  constructor(message) {
+  statusCode;
+  response;
+  constructor(message, statusCode, response) {
     super(message);
     this.name = "ArgosValidationError";
+    this.statusCode = statusCode;
+    this.response = response;
   }
 };
-function isAllowed(decision) {
-  return decision.verdict.toLowerCase() === "allow";
-}
-function isBlocked(decision) {
-  return decision.verdict.toLowerCase() === "block";
-}
-function isPending(decision) {
-  return decision.verdict.toLowerCase() === "pending";
-}
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
   ArgosAPIError,
@@ -97,6 +181,8 @@ function isPending(decision) {
   ArgosRateLimitError,
   ArgosTimeoutError,
   ArgosValidationError,
+  Decision,
+  Event,
   isAllowed,
   isBlocked,
   isPending

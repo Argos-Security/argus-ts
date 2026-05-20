@@ -1,8 +1,8 @@
 import {
   extractClientIp
-} from "./chunk-JB44OFLE.js";
+} from "./chunk-6OWFZZM2.js";
 
-// src/argos/middleware/next.ts
+// src/middleware/next.ts
 import { NextResponse } from "next/server";
 var DEFAULT_EXCLUDE_PATHS = ["/_next", "/static", "/api/_health", "/favicon.ico"];
 function createNextMiddleware(options) {
@@ -69,7 +69,13 @@ function createNextMiddleware(options) {
         if (verdict === "block") {
           return NextResponse.json(
             { error: "blocked", reason },
-            { status: 403 }
+            {
+              status: 403,
+              headers: {
+                "X-Argos-Verdict": "block",
+                "X-Argos-Reason": reason
+              }
+            }
           );
         }
       } else {
