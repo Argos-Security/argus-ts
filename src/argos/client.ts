@@ -451,9 +451,14 @@ export class ArgosClient {
   private _preparePacket(payload: Record<string, unknown>, metadata?: Record<string, string>): { payload: Record<string, unknown>; metadata: Record<string, string> } {
     const m = { ...(metadata || {}) };
 
-    // Normalize environment ID
-    if (!m.env_id && this.config.environmentId) {
-      m.env_id = this.config.environmentId;
+    // Normalize environment ID. Callers (middlewares) often pass env_id as an
+    // empty string when auto-detection hasn't completed yet — strip those so
+    // the backend can fall back to resolving the env from the API key.
+    if (!m.env_id || m.env_id === '') {
+      delete m.env_id;
+      if (this.config.environmentId) {
+        m.env_id = this.config.environmentId;
+      }
     }
 
     if (!m.schema_version) {

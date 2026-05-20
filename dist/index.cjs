@@ -813,8 +813,11 @@ var ArgosClient = class _ArgosClient {
    */
   _preparePacket(payload, metadata) {
     const m = { ...metadata || {} };
-    if (!m.env_id && this.config.environmentId) {
-      m.env_id = this.config.environmentId;
+    if (!m.env_id || m.env_id === "") {
+      delete m.env_id;
+      if (this.config.environmentId) {
+        m.env_id = this.config.environmentId;
+      }
     }
     if (!m.schema_version) {
       m.schema_version = "2";
