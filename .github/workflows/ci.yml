@@ -2,13 +2,20 @@ name: CI
 
 on:
   push:
-    branches: [ main  ]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
-    name: Build TS SDK
+  verify:
+    name: Typecheck · Lint · Test · Build (Node 22)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,17 +25,43 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
-      - run: npm run build
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Unit + contract tests
+        run: npm test
+      - name: Build (CJS + ESM + declarations)
+        run: npm run build
+      - name: Verify published artifact surface
+        run: node scripts/check-dist.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: ts-sdk-dist
           path: dist
           retention-days: 1
 
+  compat:
+    name: Tests · Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['18', '20']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm test
+
   integration:
     name: Integration · ${{ matrix.runtime }} · ${{ matrix.framework }}
     runs-on: ubuntu-latest
-    needs: build
+    needs: verify
     strategy:
       fail-fast: false
       matrix:
@@ -37,29 +70,30 @@ jobs:
             framework: express
             port: 18101
             entry: index.ts
-            runner: "npx tsx"
+            runner: npx tsx
           - runtime: typescript
             framework: fastify
             port: 18102
             entry: index.ts
-            runner: "npx tsx"
+            runner: npx tsx
           - runtime: typescript
             framework: koa
             port: 18103
             entry: index.ts
-            runner: "npx tsx"
+            runner: npx tsx
           - runtime: javascript
             framework: express
             port: 18201
             entry: index.js
-            runner: "node"
+            runner: node
           - runtime: javascript
             framework: fastify
             port: 18202
             entry: index.js
-            runner: "node"
+            runner: node
     env:
-      ARGOS_API_KEY: ${{ secrets.ARGOS_TEST_API_KEY }}
+      ARGOS_BASE_URL: http://127.0.0.1:19000
+      ARGOS_API_KEY: argus_env_ci_dummy
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -72,19 +106,28 @@ jobs:
       - name: Install deps
         working-directory: test-apps/${{ matrix.runtime }}/${{ matrix.framework }}
         run: npm install --silent
-      - name: Boot + smoke + block
+      - name: Boot mock gateway + app, smoke, block
         working-directory: test-apps/${{ matrix.runtime }}/${{ matrix.framework }}
         run: |
-          PORT=${{ matrix.port }} ${{ matrix.runner }} ${{ matrix.entry }} > /tmp/app.log 2>&1 &
-          PID=$!
-          for _ in $(seq 1 60); do
-            ss -ltn 2>/dev/null | grep -q ":${{ matrix.port }}" && break
-            sleep 0.5
+          set -euo pipefail
+          node "$GITHUB_WORKSPACE/scripts/mock-argos.mjs" 19000 > /tmp/mock.log 2>&1 &
+          MOCK_PID=$!
+          cleanup() {
+            kill -TERM -- "-${APP_PID:-0}" 2>/dev/null || true
+            kill "$MOCK_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          setsid bash -c "PORT=${{ matrix.port }} ${{ matrix.runner }} ${{ matrix.entry }}" > /tmp/app.log 2>&1 &
+          APP_PID=$!
+
+          for _ in $(seq 1 120); do
+            (echo > "/dev/tcp/127.0.0.1/${{ matrix.port }}") 2>/dev/null && break
+            sleep 0.25
           done
-          sleep 5
-          bash $GITHUB_WORKSPACE/test-apps/_scripts/smoke.sh ${{ matrix.port }} "${{ matrix.runtime }}/${{ matrix.framework }}"
-          if [[ -n "${ARGOS_API_KEY:-}" ]]; then
-            bash $GITHUB_WORKSPACE/test-apps/_scripts/block-fresh.sh ${{ matrix.port }} "${{ matrix.runtime }}/${{ matrix.framework }}"
-          fi
-          kill $PID 2>/dev/null || true
+          sleep 1
+
+          bash "$GITHUB_WORKSPACE/test-apps/_scripts/smoke.sh" "${{ matrix.port }}" "${{ matrix.runtime }}/${{ matrix.framework }}"
+          bash "$GITHUB_WORKSPACE/test-apps/_scripts/block-fresh.sh" "${{ matrix.port }}" "${{ matrix.runtime }}/${{ matrix.framework }}"
+          echo "--- app log ---"
           tail -20 /tmp/app.log
