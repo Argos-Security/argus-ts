@@ -35,7 +35,7 @@ jobs:
         run: npm run build
       - name: Verify published artifact surface
         run: node scripts/check-dist.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ts-sdk-dist
           path: dist
