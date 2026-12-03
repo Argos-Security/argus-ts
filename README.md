@@ -1,185 +1,243 @@
-# 🛡️ Argos Security SDK for TypeScript
+# Argos Security SDK for TypeScript / JavaScript
 
-<p align="center">
-  <a href="https://www.npmjs.com/package/argos-sdk">
-    <img src="https://img.shields.io/npm/v/argos-sdk.svg" alt="npm Version">
-  </a>
-  <a href="https://www.npmjs.com/package/argos-sdk">
-    <img src="https://img.shields.io/npm/dm/argos-sdk.svg" alt="npm Downloads">
-  </a>
-  <a href="https://opensource.org/licenses/MIT">
-    <img src="https://img.shields.io/npm/l/argos-sdk.svg" alt="License: MIT">
-  </a>
-</p>
+Real-time threat detection and fraud prevention for Node services. The SDK
+sends HTTP request events to the Argos gateway, returns the ML verdict, and can
+block traffic locally from a TTL blocklist cache. Framework middleware is
+provided for Express, Fastify, Koa, Next.js and Supabase Edge Functions.
 
-**Argos** is a production-grade TypeScript/JavaScript SDK for real-time threat detection and fraud prevention. It monitors every request, scores risk using advanced ML models, and enables you to block malicious traffic automatically.
+> **Private package.** This repository is not published to the public npm
+> registry. Install it from this checkout or your private registry. Nothing in
+> this repo publishes anything.
 
----
+[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## ✨ Key Features
-
-- **🚀 High Leverage**: Zero-config initialization with auto-environment detection from your API key.
-- **⚡ Background Processing**: High-performance event batching and flushing to minimize impact on request latency.
-- **🛡️ Multi-Framework Support**: First-class middleware for **Express, Fastify, Koa, Next.js**, and **Supabase Edge Functions**.
-- **🔄 Resilience Built-in**: Circuit breakers, exponential backoff, and robust error handling.
-- **🧩 Deep Locality**: Local blocklist caching ensures sub-millisecond response times for known threats.
-
----
-
-## 📦 Installation
+## Install
 
 ```bash
-# Install the core SDK
-npm install argos-sdk
-
-# Optional: Framework-specific types/peer dependencies
-npm install express # or fastify, koa, next
-# Supabase Edge Functions run on Deno — no install needed
+npm install            # installs dependencies and builds dist/
+npm run build          # CJS + ESM + .d.ts
+npm test               # unit + contract tests
 ```
 
----
+Consume it from another package in the workspace with a path dependency:
 
-## 🚀 Quick Start
+```json
+{ "dependencies": { "argos-sdk": "file:../argus-ts" } }
+```
 
-### 1. Basic Client Setup
-The SDK auto-detects your `environmentId` from the API key.
+Requires Node **18+**. Framework packages are optional peer dependencies.
 
-```typescript
+## Quick start
+
+Runs against the bundled mock gateway (`scripts/mock-argos.mjs`), so it is
+reproducible without credentials:
+
+```bash
+node scripts/mock-argos.mjs 19000 &
+node examples/quickstart.mjs
+```
+
+```ts
 import { ArgosClient } from 'argos-sdk';
 
 const client = new ArgosClient({
   apiKey: process.env.ARGOS_API_KEY!,
+  baseURL: 'https://api.argossecops.com', // or your local/mock gateway
+  autoBlockOnBlock: true,
 });
+
+await client.initialize(); // resolves environmentId from GET /api/v1/me
+
+const event = await client.ingest(
+  { event_type: 'login', user_id: 'user_123', status: 'success' },
+  { client_ip: '203.0.113.10' },   // required for flat events
+);
+console.log(event.verdict);
 ```
 
-### 2. Using Middleware (Recommended)
-Drop Argos into your application for instant protection.
+Real output of `node examples/quickstart.mjs` on this revision:
 
-#### Express Example
-```typescript
+```text
+[Argos-SDK] Auto-detected environmentId: f5256970-7c07-78c5-3a85-203022e59a95
+[Argos-SDK] OpenAPI spec loaded (2 paths)
+environmentId: f5256970-7c07-78c5-3a85-203022e59a95
+benign verdict: ALLOW anomaly: 0.01
+malicious verdict: BLOCK anomaly: 0.99
+isBlocked(198.51.100.77): true Auto-blocked: BLOCK verdict
+health: { status: 'ok' }
+```
+
+### Express
+
+```ts
 import express from 'express';
 import { ArgosClient, createExpressMiddleware } from 'argos-sdk';
 
 const app = express();
-const client = new ArgosClient({ apiKey: 'your-api-key' });
+app.use(express.json());
 
+const client = new ArgosClient({ apiKey: process.env.ARGOS_API_KEY! });
 app.use(createExpressMiddleware(client, {
-  mode: 'sync',          // 'sync' blocks malicious requests, 'async' monitors
-  checkBlocklist: true,  // Check local cache BEFORE processing
+  mode: 'sync',         // 'sync' blocks; 'async' only reports
+  checkBlocklist: true, // cached IP lookup before ingest
 }));
 
-app.get('/', (req, res) => res.json({ message: 'Secure!' }));
+app.post('/api/todos', (req, res) => res.json({ ok: true }));
 app.listen(3000);
 ```
 
-#### Supabase Edge Functions Example
-```typescript
-// supabase/functions/hello/index.ts
-import { ArgosClient, createSupabaseMiddleware } from 'argos-sdk/middleware/supabase';
+## Event contract
 
-const argos = new ArgosClient({ apiKey: Deno.env.get('ARGOS_API_KEY')! });
+The gateway parses a strict v2 event:
 
-Deno.serve(createSupabaseMiddleware(argos, { mode: 'sync' })(async (req) => {
-  return new Response(JSON.stringify({ ok: true }), {
-    headers: { 'content-type': 'application/json' },
-  });
-}));
+```json
+{
+  "payload": {
+    "schema_version": 2,
+    "event":   { "type": "http_request", "method": "GET", "path": "/api/todos", "timestamp": "2026-01-01T00:00:00.000Z" },
+    "actor":   { "ip": "203.0.113.10", "user_id": "user_123", "ua": "curl/8" },
+    "data":    { "query": {}, "headers": {}, "body": "", "body_encoding": "json" }
+  },
+  "metadata": { "env_id": "<uuid>", "externalID": "user_123", "schema_version": "2" }
+}
 ```
 
----
+`POST /api/v1/ingest` with `X-API-Key` and `X-Environment-ID` (never
+`Authorization`). `403` + `verdict: "BLOCK"` is a normal block, not an error.
 
-## ⚙️ Configuration Options
+**Flat events are normalised in-process.** `{ event_type, user_id, … }` becomes
+the v2 shape with these defaults:
+
+| Field | Source / default |
+| --- | --- |
+| `event.type` | `event_type` / `type` / `name` → `custom` |
+| `event.method` | `method` → `POST` |
+| `event.path` | `path` → `/` |
+| `event.timestamp` | `timestamp` → now (ISO 8601) |
+| `actor.ip` | `actor.ip` / `ip_address` / `ip` / `metadata.client_ip` — **required** |
+| `actor.user_id` | `user_id` / `actor.user_id` / `metadata.externalID` → `anonymous` |
+| `actor.ua` | `user_agent` / `ua` / `actor.ua` → `""` |
+| `data.body` | `data.body` / `body`, otherwise JSON of unmapped flat fields |
+| `data.query` / `data.headers` | when they are objects |
+
+A caller that sends neither an IP nor v2 fields gets an `ArgosValidationError`
+naming the missing field (`actor.ip`, `event.method`, …) **before** any request
+is sent. This matches the real parser, which rejects the same input with 400.
+
+## Capability table
+
+Every row is proven by a test in this repository.
+
+| Capability | Implementation | Proof |
+| --- | --- | --- |
+| Zero-config env auto-detection (`GET /api/v1/me`) | `src/composition/argos-client.ts`, `src/application/use-cases/detect-environment.ts` | `test/composition/client.test.ts`, `test/application/use-cases.test.ts` |
+| `POST /api/v1/ingest` envelope + headers, no `Authorization` | `src/adapters/http/fetch-transport.ts`, `src/application/use-cases/ingest-event.ts` | `test/contract/ingest-contract.test.ts` |
+| Flat event → v2 normalisation / client-side rejection | `src/domain/events/event-normalizer.ts` | `test/domain/event-normalizer.test.ts`, `test/contract/ingest-contract.test.ts` |
+| `403 BLOCK` surfaced as a block | `src/application/services/response-interpreter.ts` | `test/contract/ingest-contract.test.ts` |
+| Auto-block on BLOCK verdict | `ingest-event.ts`, `ingest-batch.ts` | `test/contract/ingest-contract.test.ts`, `test/application/use-cases.test.ts` |
+| Background batching + flush timer | `event-queue.ts` | `test/application/use-cases.test.ts`, `test/composition/client.test.ts` |
+| Express middleware (sync block, async queue, excludes, trusted proxies) | `src/middleware/express.ts` | `test/middleware/express.test.ts` |
+| Fastify plugin (preHandler/onSend, block headers) | `src/middleware/fastify.ts` | `test/middleware/fastify.test.ts` |
+| Koa middleware | `src/middleware/koa.ts` | `test/middleware/koa.test.ts` |
+| Next.js Edge middleware | `src/middleware/next.ts` | `test/middleware/next.test.ts` |
+| Supabase Edge handler (body clone, sync/async) | `src/middleware/supabase.ts` | `test/middleware/supabase.test.ts` |
+| Circuit breaker (open, fail-open, auto-reset) | `src/domain/resilience/circuit-breaker.ts` | `test/domain/resilience.test.ts`, `test/adapters/fetch-transport.test.ts` |
+| Retry with exponential/linear/none + jitter + cap | `src/domain/resilience/retry.ts`, `fetch-transport.ts` | `test/domain/resilience.test.ts`, `test/adapters/fetch-transport.test.ts` |
+| TTL blocklist cache | `src/domain/caching/blocklist-cache.ts` | `test/domain/resilience.test.ts`, `test/application/use-cases.test.ts` |
+| Blocklist API (`check`, `blockIP`, `blockUser`, `unblock`, `list`) | `src/application/use-cases/{check-access,block-entity}.ts` | `test/application/use-cases.test.ts`, `test/composition/client.test.ts` |
+| Decision + health lookup | `get-decision.ts`, `health-check.ts` | `test/application/use-cases.test.ts` |
+| OpenAPI validation (cached 1 h, fail-open, 4 violation types) | `src/application/services/spec-validation-service.ts`, `src/domain/validation/*` | `test/domain/openapi.test.ts`, `test/application/spec-validation-service.test.ts` |
+| Metadata validation (UUID/IP/RFC3339/lengths) | `src/domain/validation/metadata-validator.ts` | `test/domain/metadata-validator.test.ts` |
+| Trusted-proxy IP extraction (XFF, X-Real-IP) | `src/utils/ip.ts` | `test/utils/ip.test.ts` |
+| Error taxonomy (401/429/5xx/timeout/circuit) | `src/domain/errors`, `response-interpreter.ts` | `test/domain/errors.test.ts`, `test/application/response-interpreter.test.ts` |
+| Version metadata matches `package.json` | `src/version.ts` | `test/version.test.ts` |
+
+Run everything:
+
+```bash
+npm run verify   # typecheck → lint → test → build
+node scripts/check-dist.mjs   # ESM/CJS/types surface after build
+cat docs/verification.md      # full inventory + measured counts
+```
+
+## Configuration
 
 | Option | Default | Description |
-|--------|---------|-------------|
-| `apiKey` | Required | Your Argos API key |
-| `baseURL` | `https://api.argossecops.com` | API endpoint |
-| `timeout` | `30000` | Request timeout in ms |
-| `maxRetries` | `3` | Maximum retry attempts |
-| `autoBlockOnBlock` | `false` | Auto-block IP when ML returns BLOCK verdict |
-| `autoBlockTTL` | `3600000` | Duration (ms) for auto-blocked IPs |
-| `environmentId` | Auto-detected | Your environment ID |
+| --- | --- | --- |
+| `apiKey` | required | Sent as `X-API-Key` |
+| `baseURL` | `https://api.argossecops.com` | Gateway base URL |
+| `environmentId` | auto | Sent as `X-Environment-ID`; detected via `/api/v1/me` |
+| `timeout` | `30000` | Per-request timeout (ms) |
+| `maxRetries` | `3` | Retries for 5xx and network errors |
+| `retryStrategy` | `exponential` | `none` / `linear` / `exponential` |
+| `retryBaseDelay` | `500` | Base backoff (ms) |
+| `retryMaxDelay` | `30000` | Backoff cap (ms) |
+| `retryJitter` | `true` | 50–100 % jitter |
+| `circuitBreakerThreshold` | `5` | Consecutive failures before opening |
+| `circuitBreakerTimeout` | `60000` | Open duration before a probe (ms) |
+| `queueSize` | `1000` | Async queue bound; oldest is dropped when full |
+| `flushInterval` | `5000` | Auto-flush interval (ms); `0` disables the timer |
+| `autoBlockOnBlock` | `false` | Block the event IP locally + via API on BLOCK |
+| `autoBlockTTL` | `3600000` | Accepted for compatibility; see limits |
+| `blocklistCacheTtl` | `60000` | Blocklist decision cache TTL (ms) |
+| `specCacheTtl` | `3600000` | OpenAPI document cache TTL (ms) |
+| `trustedProxies` | `[]` | CIDRs allowed to supply `X-Forwarded-For` |
 
----
+## OpenAPI validation
 
-## 🧩 Framework Support
-
-| Framework | Middleware Function |
-|-----------|---------------------|
-| **Express** | `createExpressMiddleware(client, config)` |
-| **Fastify** | `createFastifyMiddleware(client, config)` |
-| **Koa** | `createKoaMiddleware(client, config)` |
-| **Next.js** | `createNextMiddleware(client, config)` |
-| **Supabase Edge Functions** | `createSupabaseMiddleware(client, config)` |
-
----
-
-## 🎮 Demo: Todo app
-
-A working Express-based demo lives in [`todo/`](todo/) — protected by Argos middleware in **sync mode**.
-
-```bash
-cd todo
-npm install
-ARGOS_API_KEY=your_key npm run dev
-```
-
-Then open [http://localhost:3001](http://localhost:3001) and try:
-
-| Input | Expected |
-|---|---|
-| `Buy milk` | ✅ Saved |
-| `<script>alert('xss')</script>` | 🚫 Blocked with `403` and `X-Argos-Verdict: block` |
-| `'; DROP TABLE users; --` | 🚫 Blocked |
-
-### Argos admin endpoints (dev only)
-
-```bash
-# OpenAPI spec validator status
-curl http://localhost:3001/api/argos/spec-status
-
-# Manually run a spec validation
-curl -X POST http://localhost:3001/api/argos/validate \
-  -H "content-type: application/json" \
-  -d '{"method":"POST","path":"/api/todos","body":"{\"text\":\"hi\"}"}'
-```
-
-### 🧠 OpenAPI Spec Validation
-
-The SDK fetches your OpenAPI document from `/api/v1/spec` on startup and
-caches it for 1 hour. Every outbound `ingest()` call is validated locally
-against the spec; the result is attached to the event's metadata under
-`sdk_validation`.
-
-Violation taxonomy (matches all other Argos SDKs):
+The SDK fetches `/api/v1/spec` on startup, caches it for one hour, and validates
+every outbound ingest that carries `event.method` + `event.path`. The result is
+attached to `metadata.sdk_validation`. Validation **never blocks ingestion**.
 
 | `type` | Severity | When |
-|---|---|---|
-| `UNKNOWN_ROUTE` | 80 | No path in the spec matches `method + path` |
-| `MISSING_PARAM` | 60 | Required parameter missing |
-| `INVALID_BODY` | 50 | Body fails JSON schema |
-| `TYPE_MISMATCH` | 30 | Path/query param type check fails |
+| --- | --- | --- |
+| `UNKNOWN_ROUTE` | 80 | No path/method match in the spec |
+| `MISSING_PARAM` | 60 | Required query/header parameter missing |
+| `INVALID_BODY` | 50 | Body is not JSON, or a required body field is missing |
+| `TYPE_MISMATCH` | 30 | Path/query/body value has the wrong type |
 
-Validation **never blocks** ingestion — any error during fetch/parse/validate
-is logged and the event is sent unmodified.
+## Framework support
 
----
+| Framework | Import | Signature |
+| --- | --- | --- |
+| Express | `argos-sdk` | `createExpressMiddleware(client, options?)` |
+| Fastify | `argos-sdk` | `createFastifyMiddleware` / `argusFastify` plugin options `{ client, … }` |
+| Koa | `argos-sdk` | `createKoaMiddleware({ client, … })` |
+| Next.js | `argos-sdk/middleware/next` | `createNextMiddleware({ client, … })` |
+| Supabase | `argos-sdk/middleware/supabase` | `createSupabaseMiddleware(client, options?)(handler)` |
 
-## 🤝 Contributing
+## Limits
 
-We welcome contributions! Please see our [CONTRIBUTORS.md](./CONTRIBUTORS.md) for our coding philosophy and standards.
+See [docs/limits.md](docs/limits.md) for the full list. Notable ones:
 
-To run the test suite:
+- Next.js Edge has no reliable peer IP; the blocklist check is skipped there and
+  `actor.ip` falls back to `unknown`.
+- Supabase body inspection is opt-in (`includeBody: true`) because it consumes
+  the request stream.
+- OpenAPI validation is advisory, local and request-only; it does not block.
+- The queue is per-process and in memory; a crash drops unflushed events.
+- `autoBlockTTL` is not transmitted to the gateway — server-side expiry is
+  authoritative.
+
+## Documentation
+
+- [docs/architecture.md](docs/architecture.md) — ports, adapters, data flow
+- [docs/verification.md](docs/verification.md) — claim → test inventory
+- [docs/benchmarks.md](docs/benchmarks.md) — measured overhead
+- [docs/limits.md](docs/limits.md) — what the SDK does not do
+
+## Release
+
+The package is private and is **not** published to a registry. Releases are
+GitHub Releases created by `.github/workflows/release.yml`, which runs only on
+`v*` tags (never on pull requests) and refuses a tag that does not match
+`package.json`:
+
 ```bash
-npm install
-npm test
-npm run lint
+git tag -a v1.2.0 -m "v1.2.0" && git push origin v1.2.0
 ```
 
----
+## License
 
-## 📄 License
-
-MIT License - see [LICENSE](LICENSE) for details.
-
-*Copyright © 2026 Argos Security. All rights reserved.*
+MIT — see [LICENSE](LICENSE). Copyright © 2026 Argos Security.
