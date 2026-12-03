@@ -1,5 +1,5 @@
 /**
- * Client-only sub-entry (`argos-sdk/client`). Re-exports the
+ * Client-only sub-entry (`@argossecops/argos-sdk/client`). Re-exports the
  * composition-root client + the minimum domain types apps may need.
  *
  * Hexagonal layout lives in `./composition/argos-client.ts`.

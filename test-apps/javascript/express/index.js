@@ -1,5 +1,5 @@
 import express from 'express';
-import { ArgosClient, createExpressMiddleware } from 'argos-sdk';
+import { ArgosClient, createExpressMiddleware } from '@argossecops/argos-sdk';
 
 const todos = [
   { id: 1, text: 'Learn JS', completed: false },

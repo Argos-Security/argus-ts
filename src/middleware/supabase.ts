@@ -5,7 +5,7 @@
  * This middleware wraps a `Deno.serve` handler with Argos security inspection.
  *
  * Usage:
- *   import { ArgosClient, createSupabaseMiddleware } from "argos-sdk";
+ *   import { ArgosClient, createSupabaseMiddleware } from "@argossecops/argos-sdk";
  *
  *   const argos = new ArgosClient({ apiKey: Deno.env.get("ARGOS_API_KEY")! });
  *

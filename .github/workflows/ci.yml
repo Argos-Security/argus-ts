@@ -107,7 +107,7 @@ jobs:
         with:
           name: ts-sdk-dist
           path: dist
-      # The demo apps depend on "argos-sdk": "file:../../..", which npm links
+      # The demo apps depend on "@argossecops/argos-sdk": "file:../../..", which npm links
       # as a symlink. A linked package gets none of its own dependencies, and
       # dist/index.js imports ajv + fastify-plugin, so without this step the
       # processes die at module resolution with ERR_MODULE_NOT_FOUND. Installing

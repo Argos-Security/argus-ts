@@ -6,7 +6,7 @@
     "start": "tsx index.ts"
   },
   "dependencies": {
-    "argos-sdk": "file:../../..",
+    "@argossecops/argos-sdk": "file:../../..",
     "express": "^4.21.0"
   },
   "devDependencies": {

@@ -1,6 +1,6 @@
 // Next.js requires the Argos middleware at the project root (or in src/).
 // In a real project, the file MUST be named exactly `middleware.ts`.
-import { ArgosClient, createNextMiddleware } from 'argos-sdk';
+import { ArgosClient, createNextMiddleware } from '@argossecops/argos-sdk';
 
 const apiKey = process.env.ARGOS_API_KEY ?? 'argus_env_local_test';
 const client = new ArgosClient({

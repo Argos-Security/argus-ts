@@ -1,8 +1,9 @@
 name: Release
 
 # Tag pushes only. There is deliberately no pull_request trigger, so a PR can
-# never run this workflow. The package is private and is NOT published to npm;
-# this workflow only creates the GitHub Release for the tagged version.
+# never publish. The workflow verifies the tag against package.json, runs the
+# full suite, builds the tarball, publishes it to npm, and then creates the
+# GitHub Release for the same version.
 on:
   push:
     tags: ['v*']
@@ -47,6 +48,18 @@ jobs:
             flag {print}
           ' CHANGELOG.md > release-notes.md
           test -s release-notes.md
+
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${NODE_AUTH_TOKEN}" ]; then
+            echo "::error::NPM_TOKEN is not set; refusing to create a release that is missing from npm"
+            exit 1
+          fi
+          npm whoami
+          npm publish --access public
 
       - name: Create GitHub Release
         env:

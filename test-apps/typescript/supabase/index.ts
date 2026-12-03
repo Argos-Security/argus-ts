@@ -10,8 +10,8 @@
 // here because the dev container does not have Deno installed. The wiring
 // below is the canonical pattern documented in the SDK's README.
 
-import { ArgosClient } from 'argos-sdk/client';
-import { createSupabaseMiddleware } from 'argos-sdk/middleware/supabase';
+import { ArgosClient } from '@argossecops/argos-sdk/client';
+import { createSupabaseMiddleware } from '@argossecops/argos-sdk/middleware/supabase';
 
 declare const Deno: { env: { get(k: string): string | undefined }; serve(handler: (req: Request) => Promise<Response>): void };
 

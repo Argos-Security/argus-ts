@@ -1,5 +1,5 @@
 import Fastify from 'fastify';
-import { ArgosClient, argusFastify } from 'argos-sdk';
+import { ArgosClient, argusFastify } from '@argossecops/argos-sdk';
 
 const todos = [
   { id: 1, text: 'Learn JS', completed: false },

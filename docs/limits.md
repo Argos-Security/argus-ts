@@ -63,7 +63,7 @@ known gap; none of them are hidden behind a passing mock.
 ## Packaging
 
 - The package is private. It is not published to npm and no release workflow
-  publishes it. `npm install argos-sdk` from the public registry is not a
+  publishes it. `npm install @argossecops/argos-sdk` from the public registry is not a
   supported install path.
 - `next` is an optional peer; the Next middleware entry is only importable inside
   a Next.js build, not from plain Node.

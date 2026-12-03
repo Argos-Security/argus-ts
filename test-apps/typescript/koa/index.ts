@@ -1,7 +1,7 @@
 import Koa from 'koa';
 import Router from '@koa/router';
 import { bodyParser } from '@koa/bodyparser';
-import { ArgosClient, createKoaMiddleware } from 'argos-sdk';
+import { ArgosClient, createKoaMiddleware } from '@argossecops/argos-sdk';
 
 interface Todo { id: number; text: string; completed: boolean; }
 

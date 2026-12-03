@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to `argos-sdk` (TypeScript) are documented here.
+All notable changes to `@argossecops/argos-sdk` (TypeScript) are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]

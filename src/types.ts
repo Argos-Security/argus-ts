@@ -1,5 +1,5 @@
 /**
- * Types sub-entry (`argos-sdk/types`). Re-exports the public types
+ * Types sub-entry (`@argossecops/argos-sdk/types`). Re-exports the public types
  * surface for consumers that want type-only imports.
  */
 

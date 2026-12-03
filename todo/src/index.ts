@@ -1,7 +1,7 @@
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createExpressMiddleware } from 'argos-sdk';
+import { createExpressMiddleware } from '@argossecops/argos-sdk';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -26,7 +26,7 @@ if (!apiKey) {
   throw new Error('ARGUS_API_KEY environment variable is required');
 }
 
-import('argos-sdk').then(({ createClient: createArgosClient }) => {
+import('@argossecops/argos-sdk').then(({ createClient: createArgosClient }) => {
   createArgosClient({
     apiKey,
     autoBlockOnBlock: true,

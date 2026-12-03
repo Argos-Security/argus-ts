@@ -8,7 +8,7 @@
   "dependencies": {
     "@koa/bodyparser": "^5.1.2",
     "@koa/router": "^12.0.2",
-    "argos-sdk": "file:../../..",
+    "@argossecops/argos-sdk": "file:../../..",
     "is-generator-function": "1.0.10",
     "koa": "^2.16.4"
   },

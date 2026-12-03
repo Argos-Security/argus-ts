@@ -1,5 +1,5 @@
 {
-  "name": "argos-sdk",
+  "name": "@argossecops/argos-sdk",
   "version": "1.2.0",
   "description": "Argos Security SDK for TypeScript/JavaScript",
   "license": "MIT",
@@ -127,5 +127,8 @@
   "dependencies": {
     "ajv": "^8.20.0",
     "fastify-plugin": "^5.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

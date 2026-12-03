@@ -5,28 +5,35 @@ sends HTTP request events to the Argos gateway, returns the ML verdict, and can
 block traffic locally from a TTL blocklist cache. Framework middleware is
 provided for Express, Fastify, Koa, Next.js and Supabase Edge Functions.
 
-> **Private package.** This repository is not published to the public npm
-> registry. Install it from this checkout or your private registry. Nothing in
-> this repo publishes anything.
+> **Published package.** Install it with `npm install @argossecops/argos-sdk`.
+> The source repository is private; the published tarball contains the built
+> `dist`, the changelog, and the documentation.
 
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@argossecops/argos-sdk.svg)](https://www.npmjs.com/package/@argossecops/argos-sdk)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 ## Install
 
 ```bash
-npm install            # installs dependencies and builds dist/
+npm install @argossecops/argos-sdk
+```
+
+Requires Node **18+**. Framework packages are optional peer dependencies.
+
+### Working on the SDK
+
+```bash
+npm ci                 # installs dependencies
 npm run build          # CJS + ESM + .d.ts
 npm test               # unit + contract tests
 ```
 
-Consume it from another package in the workspace with a path dependency:
+Consume a local checkout from another package with a path dependency:
 
 ```json
-{ "dependencies": { "argos-sdk": "file:../argus-ts" } }
+{ "dependencies": { "@argossecops/argos-sdk": "file:../argus-ts" } }
 ```
-
-Requires Node **18+**. Framework packages are optional peer dependencies.
 
 ## Quick start
 
@@ -39,7 +46,7 @@ node examples/quickstart.mjs
 ```
 
 ```ts
-import { ArgosClient } from 'argos-sdk';
+import { ArgosClient } from '@argossecops/argos-sdk';
 
 const client = new ArgosClient({
   apiKey: process.env.ARGOS_API_KEY!,
@@ -72,7 +79,7 @@ health: { status: 'ok' }
 
 ```ts
 import express from 'express';
-import { ArgosClient, createExpressMiddleware } from 'argos-sdk';
+import { ArgosClient, createExpressMiddleware } from '@argossecops/argos-sdk';
 
 const app = express();
 app.use(express.json());
@@ -201,11 +208,11 @@ attached to `metadata.sdk_validation`. Validation **never blocks ingestion**.
 
 | Framework | Import | Signature |
 | --- | --- | --- |
-| Express | `argos-sdk` | `createExpressMiddleware(client, options?)` |
-| Fastify | `argos-sdk` | `createFastifyMiddleware` / `argusFastify` plugin options `{ client, … }` |
-| Koa | `argos-sdk` | `createKoaMiddleware({ client, … })` |
-| Next.js | `argos-sdk/middleware/next` | `createNextMiddleware({ client, … })` |
-| Supabase | `argos-sdk/middleware/supabase` | `createSupabaseMiddleware(client, options?)(handler)` |
+| Express | `@argossecops/argos-sdk` | `createExpressMiddleware(client, options?)` |
+| Fastify | `@argossecops/argos-sdk` | `createFastifyMiddleware` / `argusFastify` plugin options `{ client, … }` |
+| Koa | `@argossecops/argos-sdk` | `createKoaMiddleware({ client, … })` |
+| Next.js | `@argossecops/argos-sdk/middleware/next` | `createNextMiddleware({ client, … })` |
+| Supabase | `@argossecops/argos-sdk/middleware/supabase` | `createSupabaseMiddleware(client, options?)(handler)` |
 
 ## Limits
 

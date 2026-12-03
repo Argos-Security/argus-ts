@@ -1,5 +1,5 @@
 import Fastify from 'fastify';
-import { ArgosClient, argusFastify } from 'argos-sdk';
+import { ArgosClient, argusFastify } from '@argossecops/argos-sdk';
 
 interface Todo { id: number; text: string; completed: boolean; }
 
