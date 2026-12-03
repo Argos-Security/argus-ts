@@ -1,11 +1,12 @@
 {
   "name": "argos-sdk",
-  "version": "1.1.6",
-  "description": "argos Security SDK for TypeScript/JavaScript",
+  "version": "1.2.0",
+  "description": "Argos Security SDK for TypeScript/JavaScript",
+  "license": "MIT",
+  "type": "module",
   "main": "dist/index.cjs",
   "module": "dist/index.js",
   "types": "dist/index.d.ts",
-  "type": "module",
   "sideEffects": false,
   "exports": {
     ".": {
@@ -14,14 +15,14 @@
       "require": "./dist/index.cjs"
     },
     "./client": {
-      "types": "./dist/client-only.d.ts",
+      "types": "./dist/client.d.ts",
       "import": "./dist/client.js",
       "require": "./dist/client.cjs"
     },
-    "./middleware": {
-      "types": "./dist/middleware/index.d.ts",
-      "import": "./dist/middleware/index.js",
-      "require": "./dist/middleware/index.cjs"
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js",
+      "require": "./dist/types.cjs"
     },
     "./middleware/express": {
       "types": "./dist/middleware/express.d.ts",
@@ -47,16 +48,25 @@
       "types": "./dist/middleware/supabase.d.ts",
       "import": "./dist/middleware/supabase.js",
       "require": "./dist/middleware/supabase.cjs"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
-    "build": "tsup src/index.ts src/client.ts src/types.ts --format cjs,esm --outDir dist && tsup src/middleware/express.ts src/middleware/koa.ts src/middleware/fastify.ts src/middleware/next.ts src/middleware/supabase.ts --format cjs,esm --outDir dist/middleware",
+    "build": "tsup src/index.ts src/client.ts src/types.ts --format cjs,esm --dts --clean --outDir dist && tsup src/middleware/express.ts src/middleware/koa.ts src/middleware/fastify.ts src/middleware/next.ts src/middleware/supabase.ts --format cjs,esm --dts --outDir dist/middleware",
     "dev": "tsup --watch",
-    "test": "vitest",
-    "lint": "eslint src/",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src/ test/ bench/",
+    "bench": "tsx bench/run.ts",
+    "verify": "npm run typecheck && npm run lint && npm run test && npm run build",
     "prepublishOnly": "npm run build"
   },
   "keywords": [
@@ -66,22 +76,27 @@
     "fraud-detection",
     "threat-detection"
   ],
-  "license": "MIT",
   "authors": [
     {
-      "name": "argos Team",
+      "name": "Argos Team",
       "email": "team@jidar.io"
     }
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/argus-io/argus-sdk"
+    "url": "git+https://github.com/Argos-Security/argus-ts.git"
   },
+  "bugs": {
+    "url": "https://github.com/Argos-Security/argus-ts/issues"
+  },
+  "homepage": "https://github.com/Argos-Security/argus-ts#readme",
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/koa": "^3.0.1",
     "@types/node": "^20.19.37",
-    "eslint": "^8.0.0",
+    "@typescript-eslint/eslint-plugin": "^7.18.0",
+    "@typescript-eslint/parser": "^7.18.0",
+    "eslint": "^8.57.1",
     "fastify": "^5.8.2",
     "next": "^13.0.0",
     "tsup": "^8.0.0",
