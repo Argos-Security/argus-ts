@@ -47,7 +47,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ['18', '20']
+        # 18 = oldest supported by engines, 20 = previous LTS,
+        # 26 = the current Node runtime. verify + integration stay on 22.
+        node: ['18', '20', '26']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

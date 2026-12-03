@@ -3,6 +3,13 @@
 All notable changes to `argos-sdk` (TypeScript) are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- CI compatibility matrix now tests Node 18, 20 and 26; typecheck, lint,
+  build and the hermetic integration jobs stay on Node 22.
+
 ## [1.2.0] - 2026-12-03
 
 ### Added
