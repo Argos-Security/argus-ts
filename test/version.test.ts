@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { SDK_VERSION } from '../src/version';
+import { SDK_VERSION, USER_AGENT } from '../src/version';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -17,6 +17,6 @@ describe('version metadata', () => {
   });
 
   it('is the version advertised by the transport User-Agent', () => {
-    expect(SDK_VERSION).toBe('1.2.0');
+    expect(USER_AGENT).toBe(`Argos-TypeScript-SDK/${SDK_VERSION}`);
   });
 });

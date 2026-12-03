@@ -112,6 +112,7 @@ function calculateDelay(attempt, strategy = "exponential" /* EXPONENTIAL */, bas
 
 // src/version.ts
 var SDK_VERSION = "1.2.1";
+var USER_AGENT = `Argos-TypeScript-SDK/${SDK_VERSION}`;
 
 // src/adapters/http/fetch-transport.ts
 function describeNetworkError(err) {
@@ -198,7 +199,7 @@ var FetchArgosTransport = class {
     const h = {
       "Content-Type": "application/json",
       "X-API-Key": this.config.apiKey,
-      "User-Agent": `Argos-TypeScript-SDK/${SDK_VERSION}`,
+      "User-Agent": USER_AGENT,
       "X-Argos-Schema-Version": "2"
     };
     const eid = this.envId.get();

@@ -6,7 +6,7 @@ import { ArgosError, ArgosCircuitOpenError, ArgosTimeoutError } from '../../doma
 import { CircuitBreaker, RetryCalculator } from '../../domain/resilience';
 import type { ArgosTransport, TransportRequest, TransportResponse } from '../../ports/outbound/transport';
 import type { Diagnostics } from '../../ports/outbound/diagnostics';
-import { SDK_VERSION } from '../../version';
+import { USER_AGENT } from '../../version';
 
 interface EnvProvider { get(): string }
 
@@ -115,7 +115,7 @@ export class FetchArgosTransport implements ArgosTransport {
     const h: Record<string, string> = {
       'Content-Type':            'application/json',
       'X-API-Key':               this.config.apiKey,
-      'User-Agent':              `Argos-TypeScript-SDK/${SDK_VERSION}`,
+      'User-Agent':              USER_AGENT,
       'X-Argos-Schema-Version':  '2',
     };
     const eid = this.envId.get();
