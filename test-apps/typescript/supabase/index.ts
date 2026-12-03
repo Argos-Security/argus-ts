@@ -16,7 +16,8 @@ import { createSupabaseMiddleware } from 'argos-sdk/middleware/supabase';
 declare const Deno: { env: { get(k: string): string | undefined }; serve(handler: (req: Request) => Promise<Response>): void };
 
 const argos = new ArgosClient({
-  apiKey: Deno.env.get('ARGOS_API_KEY') ?? 'argus_env_f52569707c0778c53a85203022e59a95',
+  apiKey: Deno.env.get('ARGOS_API_KEY') ?? 'argus_env_local_test',
+  ...(Deno.env.get('ARGOS_BASE_URL') ? { baseURL: Deno.env.get('ARGOS_BASE_URL') } : {}),
 });
 
 const todos = [

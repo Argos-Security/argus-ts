@@ -20,7 +20,7 @@ let todos: Todo[] = [
 ];
 let nextId = 3;
 
-const apiKey = 'argus_env_f52569707c0778c53a85203022e59a95';
+const apiKey = process.env.ARGOS_API_KEY ?? 'argus_env_local_test';
 
 if (!apiKey) {
   throw new Error('ARGUS_API_KEY environment variable is required');

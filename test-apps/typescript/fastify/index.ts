@@ -9,8 +9,16 @@ const todos: Todo[] = [
 ];
 let nextId = 3;
 
-const apiKey = process.env.ARGOS_API_KEY ?? 'argus_env_f52569707c0778c53a85203022e59a95';
-const client = new ArgosClient({ apiKey });
+const apiKey = process.env.ARGOS_API_KEY ?? 'argus_env_local_test';
+// Point the SDK at the local mock gateway in CI; a real deployment
+// leaves ARGOS_BASE_URL unset and uses the default API host.
+const client = new ArgosClient({
+  apiKey,
+  ...(process.env.ARGOS_BASE_URL ? { baseURL: process.env.ARGOS_BASE_URL } : {}),
+  // The local mock gateway is reached through localhost, so trust it to
+  // supply X-Forwarded-For (the block test uses a unique RFC5737 IP).
+  trustedProxies: ['127.0.0.1', '::1'],
+});
 
 const app = Fastify({ logger: false });
 
