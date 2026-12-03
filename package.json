@@ -1,7 +1,7 @@
 {
   "name": "@argossecops/argos-sdk",
-  "version": "1.2.0",
-  "description": "Argos Security SDK for TypeScript/JavaScript",
+  "version": "1.2.1",
+  "description": "Argos Security SDK for TypeScript and JavaScript",
   "license": "MIT",
   "type": "module",
   "main": "dist/index.cjs",
@@ -76,20 +76,7 @@
     "fraud-detection",
     "threat-detection"
   ],
-  "authors": [
-    {
-      "name": "Argos Team",
-      "email": "team@jidar.io"
-    }
-  ],
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/Argos-Security/argus-ts.git"
-  },
-  "bugs": {
-    "url": "https://github.com/Argos-Security/argus-ts/issues"
-  },
-  "homepage": "https://github.com/Argos-Security/argus-ts#readme",
+  "homepage": "https://www.argossecops.com/docs",
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/koa": "^3.0.1",
@@ -130,5 +117,9 @@
   },
   "publishConfig": {
     "access": "public"
+  },
+  "author": {
+    "name": "Mohamed Salahy",
+    "email": "salahi@argossecops.com"
   }
 }

@@ -1,4 +1,4 @@
-# Argos Security SDK for TypeScript / JavaScript
+# Argos Security SDK for TypeScript and JavaScript
 
 Real-time threat detection and fraud prevention for Node services. The SDK
 sends HTTP request events to the Argos gateway, returns the ML verdict, and can
@@ -6,10 +6,10 @@ block traffic locally from a TTL blocklist cache. Framework middleware is
 provided for Express, Fastify, Koa, Next.js and Supabase Edge Functions.
 
 > **Published package.** Install it with `npm install @argossecops/argos-sdk`.
+> Documentation lives at [argossecops.com/docs](https://www.argossecops.com/docs).
 > The source repository is private; the published tarball contains the built
-> `dist`, the changelog, and the documentation.
+> `dist`, the changelog, and these documents.
 
-[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@argossecops/argos-sdk.svg)](https://www.npmjs.com/package/@argossecops/argos-sdk)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 

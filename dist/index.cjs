@@ -271,7 +271,7 @@ var ArgosQueueFullError = class extends ArgosError {
 };
 
 // src/version.ts
-var SDK_VERSION = "1.2.0";
+var SDK_VERSION = "1.2.1";
 
 // src/adapters/http/fetch-transport.ts
 function describeNetworkError(err) {
