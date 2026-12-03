@@ -1,3 +1,4 @@
+"use strict";
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -53,6 +54,7 @@ __export(index_exports, {
   OpenApiValidator: () => OpenApiValidator,
   RetryCalculator: () => RetryCalculator,
   RetryStrategy: () => RetryStrategy,
+  SDK_VERSION: () => SDK_VERSION,
   SpecValidationService: () => SpecValidationService,
   SystemClock: () => SystemClock,
   TransportError: () => TransportError,
@@ -78,7 +80,7 @@ __export(index_exports, {
   validateMetadata: () => validateMetadata,
   validateRFC3339: () => validateRFC3339,
   validateUUID: () => validateUUID,
-  version: () => version
+  version: () => SDK_VERSION
 });
 module.exports = __toCommonJS(index_exports);
 
@@ -268,7 +270,16 @@ var ArgosQueueFullError = class extends ArgosError {
   }
 };
 
+// src/version.ts
+var SDK_VERSION = "1.2.0";
+
 // src/adapters/http/fetch-transport.ts
+function describeNetworkError(err) {
+  const cause = err.cause;
+  if (cause?.code) return `${err.message} (${cause.code})`;
+  if (cause?.message) return `${err.message} (${cause.message})`;
+  return err.message;
+}
 var FetchArgosTransport = class {
   constructor(config, breaker, envId, diag) {
     this.config = config;
@@ -316,12 +327,12 @@ var FetchArgosTransport = class {
         return { status, body, retryAfterSecs };
       } catch (e) {
         const err = e;
-        const isTimeout = err.name === "TimeoutError" || err.message.includes("timeout");
-        const isNetwork = err.message.includes("Failed to fetch") || err.message.includes("NetworkError");
+        const isTimeout = err.name === "TimeoutError" || err.name === "AbortError" || err.message.includes("timeout");
+        const isNetwork = err.name === "TypeError" || err.message.includes("fetch failed") || err.message.includes("Failed to fetch") || err.message.includes("NetworkError") || err.message.includes("ECONNREFUSED");
         if (isTimeout) {
           lastError = new ArgosTimeoutError(`Request timeout: ${err.message}`);
         } else if (isNetwork) {
-          lastError = new ArgosError(`Connection error: ${err.message}`);
+          lastError = new ArgosError(`Connection error: ${describeNetworkError(err)}`);
         } else {
           this.breaker.recordFailure();
           throw new ArgosError(`Unexpected error: ${err.message}`);
@@ -347,7 +358,7 @@ var FetchArgosTransport = class {
     const h = {
       "Content-Type": "application/json",
       "X-API-Key": this.config.apiKey,
-      "User-Agent": "Argos-TypeScript-SDK/1.0.0",
+      "User-Agent": `Argos-TypeScript-SDK/${SDK_VERSION}`,
       "X-Argos-Schema-Version": "2"
     };
     const eid = this.envId.get();
@@ -409,8 +420,9 @@ var NullDiagnostics = class {
 
 // src/domain/validation/openapi-spec.ts
 var OpenApiSpec = class _OpenApiSpec {
-  constructor(paths) {
+  constructor(paths, raw = {}) {
     this.paths = paths;
+    this.raw = raw;
   }
   static parse(raw) {
     if (!raw || raw.trim().length === 0) return null;
@@ -420,9 +432,11 @@ var OpenApiSpec = class _OpenApiSpec {
     } catch {
       return null;
     }
-    if (!doc || typeof doc !== "object") return null;
+    if (!doc || typeof doc !== "object" || Array.isArray(doc)) return null;
     const pathsObj = doc.paths;
-    if (!pathsObj || typeof pathsObj !== "object") return new _OpenApiSpec([]);
+    if (!pathsObj || typeof pathsObj !== "object") {
+      return new _OpenApiSpec([], doc);
+    }
     const compiled = [];
     for (const [template, item] of Object.entries(pathsObj)) {
       if (!item || typeof item !== "object") continue;
@@ -436,77 +450,222 @@ var OpenApiSpec = class _OpenApiSpec {
         operations
       });
     }
-    return new _OpenApiSpec(compiled);
+    return new _OpenApiSpec(compiled, doc);
+  }
+  /** Resolve a local `#/...` JSON pointer. Returns null when unresolvable. */
+  resolveRef(ref) {
+    if (!ref.startsWith("#/")) return null;
+    let cur = this.raw;
+    for (const part of ref.slice(2).split("/")) {
+      const key = part.replace(/~1/g, "/").replace(/~0/g, "~");
+      if (!cur || typeof cur !== "object" || !(key in cur)) return null;
+      cur = cur[key];
+    }
+    return cur && typeof cur === "object" ? cur : null;
   }
 };
 function templateToRegExp(template) {
-  const pattern = template.replace(/\{[^}]+\}/g, "([^/]+)");
+  const pattern = template.split("/").map((segment) => segment.replace(/\{[^}]+\}/g, "([^/]+)")).join("/");
   return new RegExp(`^${pattern}$`);
 }
 
 // src/domain/validation/openapi-validator.ts
 var OpenApiValidator = {
-  validate(spec, method, path, _headers, _query, body) {
-    const normalized = method.toLowerCase();
-    let matched;
-    for (const p of spec.paths) {
-      if (p.pattern.test(path)) {
-        matched = p;
-        break;
-      }
-    }
-    if (!matched) {
+  validate(spec, method, path, headers, query, body) {
+    try {
+      return validateInner(spec, method, path, headers, query, body);
+    } catch (e) {
       return {
         valid: false,
         route_matched: false,
         violations: [{
           type: "UNKNOWN_ROUTE",
-          message: "No route matched in spec",
+          message: `Validator error: ${e.message}`,
           severity: 80
         }]
       };
     }
-    const operation = matched.operations[normalized];
-    if (!operation || typeof operation !== "object") {
-      return {
-        valid: false,
-        route_matched: true,
-        matched_path: matched.template,
-        violations: [{
-          type: "UNKNOWN_ROUTE",
-          message: `Method ${method.toUpperCase()} not allowed for ${matched.template}`,
-          severity: 80
-        }]
-      };
+  }
+};
+function validateInner(spec, method, path, headers, query, body) {
+  const normalized = method.toLowerCase();
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  let matched;
+  for (const p of spec.paths) {
+    if (p.pattern.test(normalizedPath)) {
+      matched = p;
+      break;
     }
-    const violations = [];
-    if (hasJsonBody(operation) && body != null) {
-      const text = typeof body === "string" ? body : JSON.stringify(body);
-      if (text.length > 0) {
-        try {
-          JSON.parse(text);
-        } catch (e) {
-          violations.push({
-            type: "INVALID_BODY",
-            message: `Body is not valid JSON: ${e.message}`,
-            severity: 50
-          });
+  }
+  if (!matched) {
+    return unknownRoute("No route matched in spec");
+  }
+  const operation = matched.operations[normalized];
+  if (!operation || typeof operation !== "object") {
+    return {
+      valid: false,
+      route_matched: true,
+      matched_path: matched.template,
+      violations: [{
+        type: "UNKNOWN_ROUTE",
+        message: `Method ${method.toUpperCase()} not allowed for ${matched.template}`,
+        severity: 80
+      }]
+    };
+  }
+  const op = operation;
+  const violations = [];
+  for (const param of asArray(op.parameters)) {
+    if (!param || typeof param !== "object") continue;
+    const p = param;
+    if (p.required !== true) continue;
+    const location = String(p.in ?? "");
+    const name = String(p.name ?? "");
+    if (!name) continue;
+    if (location === "path") continue;
+    const present = location === "header" ? headerValue(headers, name) !== void 0 : location === "query" ? query[name] !== void 0 : true;
+    if (!present) {
+      violations.push({
+        type: "MISSING_PARAM",
+        field: name,
+        message: `Required ${location} parameter '${name}' is missing`,
+        severity: 60
+      });
+    }
+  }
+  const schema = jsonBodySchema(op);
+  if (schema && body != null && body !== "") {
+    const parsed = parseBody(body);
+    if (parsed.ok) {
+      validateSchema(spec, parsed.value, schema, "", violations);
+    } else {
+      violations.push({
+        type: "INVALID_BODY",
+        message: `Body is not valid JSON: ${parsed.error}`,
+        severity: 50
+      });
+    }
+  }
+  return {
+    valid: violations.length === 0,
+    route_matched: true,
+    matched_path: matched.template,
+    violations
+  };
+}
+function unknownRoute(message) {
+  return {
+    valid: false,
+    route_matched: false,
+    violations: [{ type: "UNKNOWN_ROUTE", message, severity: 80 }]
+  };
+}
+function asArray(value) {
+  return Array.isArray(value) ? value : [];
+}
+function headerValue(headers, name) {
+  const lower = name.toLowerCase();
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === lower) return value;
+  }
+  return void 0;
+}
+function jsonBodySchema(operation) {
+  const rb = operation.requestBody;
+  if (!rb || typeof rb !== "object") return null;
+  const content = rb.content;
+  if (!content || typeof content !== "object") return null;
+  const media = content["application/json"] ?? content["application/x-www-form-urlencoded"];
+  const schema = media?.schema;
+  return schema && typeof schema === "object" ? schema : null;
+}
+function parseBody(body) {
+  if (typeof body !== "string") return { ok: true, value: body };
+  try {
+    return { ok: true, value: JSON.parse(body) };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+function validateSchema(spec, data, schema, fieldPath, violations) {
+  const ref = schema.$ref;
+  if (typeof ref === "string") {
+    const resolved = spec.resolveRef(ref);
+    if (resolved) validateSchema(spec, data, resolved, fieldPath, violations);
+    return;
+  }
+  const type = schema.type;
+  if (type === void 0) return;
+  if (type === "object") {
+    if (!isPlainObject(data)) {
+      violations.push(typeMismatch(fieldPath, "object"));
+      return;
+    }
+    const obj = data;
+    for (const req of asArray(schema.required)) {
+      const key = String(req);
+      if (!(key in obj) || obj[key] === null || obj[key] === "") {
+        violations.push({
+          type: "INVALID_BODY",
+          field: fieldPath ? `${fieldPath}.${key}` : key,
+          message: `Field '${key}' is required`,
+          severity: 50
+        });
+      }
+    }
+    const props = schema.properties;
+    if (props && typeof props === "object") {
+      for (const [key, propSchema] of Object.entries(props)) {
+        if (key in obj && obj[key] != null && propSchema && typeof propSchema === "object") {
+          validateSchema(
+            spec,
+            obj[key],
+            propSchema,
+            fieldPath ? `${fieldPath}.${key}` : key,
+            violations
+          );
         }
       }
     }
-    return {
-      valid: violations.length === 0,
-      route_matched: true,
-      matched_path: matched.template,
-      violations
-    };
+    return;
   }
-};
-function hasJsonBody(operation) {
-  const rb = operation.requestBody;
-  if (!rb || typeof rb !== "object") return false;
-  const content = rb.content;
-  return !!content && typeof content === "object" && "application/json" in content;
+  if (type === "array") {
+    if (!Array.isArray(data)) {
+      violations.push(typeMismatch(fieldPath, "array"));
+      return;
+    }
+    const items = schema.items;
+    if (items && typeof items === "object") {
+      data.forEach((item, i) => validateSchema(
+        spec,
+        item,
+        items,
+        `${fieldPath}[${i}]`,
+        violations
+      ));
+    }
+    return;
+  }
+  if (type === "string" && typeof data !== "string") {
+    violations.push(typeMismatch(fieldPath, "string"));
+  } else if (type === "integer" && !(typeof data === "number" && Number.isInteger(data))) {
+    violations.push(typeMismatch(fieldPath, "integer"));
+  } else if (type === "number" && typeof data !== "number") {
+    violations.push(typeMismatch(fieldPath, "number"));
+  } else if (type === "boolean" && typeof data !== "boolean") {
+    violations.push(typeMismatch(fieldPath, "boolean"));
+  }
+}
+function typeMismatch(field, expected) {
+  return {
+    type: "TYPE_MISMATCH",
+    ...field ? { field } : {},
+    message: `Expected ${expected}`,
+    severity: 30
+  };
+}
+function isPlainObject(value) {
+  return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
 // src/application/services/spec-validation-service.ts
@@ -526,8 +685,7 @@ var SpecValidationService = class {
     return this.lastFetch;
   }
   get pathCount() {
-    var _a;
-    return ((_a = this.spec) == null ? void 0 : _a.paths.length) ?? 0;
+    return this.spec?.paths.length ?? 0;
   }
   /** Eagerly fetch the spec. Swallows errors. */
   async initialize() {
@@ -628,8 +786,7 @@ var Event = class {
   }
   /** Normalised verdict — checks signal, then decision.verdict, then 'pending'. */
   get verdict() {
-    var _a;
-    return this.signal ?? ((_a = this.decision) == null ? void 0 : _a.verdict) ?? "pending";
+    return this.signal ?? this.decision?.verdict ?? "pending";
   }
   get eventType() {
     if (this.payload && typeof this.payload === "object") {
@@ -683,6 +840,175 @@ function normalizeMetadata(payload, metadata, environmentId) {
     }
   }
   return m;
+}
+var MAPPED_FLAT_KEYS = /* @__PURE__ */ new Set([
+  "event_type",
+  "type",
+  "name",
+  "method",
+  "path",
+  "timestamp",
+  "event",
+  "actor",
+  "user_id",
+  "ip_address",
+  "ip",
+  "user_agent",
+  "ua",
+  "session_id",
+  "data",
+  "query",
+  "headers",
+  "body",
+  "body_encoding",
+  "performance",
+  "schema_version",
+  "status"
+]);
+function normalizeEventPayload(payload, metadata = {}, options = {}) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw invalidPayload("payload", "must be an object");
+  }
+  const looksV2 = isObject(payload.event) || payload.schema_version === 2 || payload.schema_version === "2";
+  return looksV2 ? normalizeV2(payload, metadata) : normalizeFlat(payload, metadata, options.now ?? (/* @__PURE__ */ new Date()).toISOString());
+}
+function normalizeV2(payload, metadata) {
+  if (!isObject(payload.event)) {
+    throw invalidPayload("event", "must be an object");
+  }
+  const event = { ...payload.event };
+  const actor = isObject(payload.actor) ? { ...payload.actor } : {};
+  if (!isNonEmptyString(actor.ip) && isNonEmptyString(metadata.client_ip)) {
+    actor.ip = metadata.client_ip;
+  }
+  if (!isNonEmptyString(actor.user_id) && isNonEmptyString(metadata.externalID)) {
+    actor.user_id = metadata.externalID;
+  }
+  if (!isNonEmptyString(actor.ua) && isNonEmptyString(metadata.userAgent)) {
+    actor.ua = metadata.userAgent;
+  }
+  if (!isNonEmptyString(actor.session_id) && isNonEmptyString(metadata.sessionID)) {
+    actor.session_id = metadata.sessionID;
+  }
+  assertRequired(event, "event");
+  if (!isNonEmptyString(actor.ip)) throw invalidPayload("actor.ip");
+  return {
+    ...payload,
+    schema_version: 2,
+    event,
+    actor,
+    data: normalizeData(payload.data, metadata)
+  };
+}
+function normalizeFlat(payload, metadata, now) {
+  const actorSource = isObject(payload.actor) ? payload.actor : {};
+  const type = firstString(payload.event_type, payload.type, payload.name) ?? "custom";
+  const method = firstString(payload.method) ?? "POST";
+  const path = firstString(payload.path) ?? "/";
+  const timestamp = firstString(payload.timestamp) ?? now;
+  const ip = firstString(
+    actorSource.ip,
+    payload.ip_address,
+    payload.ip,
+    metadata.client_ip,
+    metadata.ipAddress
+  );
+  if (!ip) {
+    throw invalidPayload(
+      "actor.ip",
+      "flat events need an IP \u2014 pass metadata.client_ip, payload.ip_address or actor.ip"
+    );
+  }
+  const userId = firstString(
+    payload.user_id,
+    actorSource.user_id,
+    metadata.externalID,
+    metadata.external_id
+  ) ?? "anonymous";
+  const userAgent = firstString(
+    payload.user_agent,
+    payload.ua,
+    actorSource.ua,
+    metadata.userAgent,
+    metadata.user_agent
+  ) ?? "";
+  const sessionId = firstString(
+    payload.session_id,
+    actorSource.session_id,
+    metadata.sessionID,
+    metadata.session_id
+  );
+  const event = { type, method, path, timestamp };
+  if (typeof payload.status === "string") event.status = payload.status;
+  const actor = { ip, user_id: userId, ua: userAgent };
+  if (sessionId) actor.session_id = sessionId;
+  return {
+    schema_version: 2,
+    event,
+    actor,
+    data: normalizeData(payload.data, metadata, payload, true),
+    ...isObject(payload.performance) ? { performance: payload.performance } : {}
+  };
+}
+function normalizeData(raw, metadata, flat, embedResidual = false) {
+  const source = isObject(raw) ? raw : {};
+  const query = isObject(source.query) ? source.query : {};
+  const headers = isObject(source.headers) ? source.headers : {};
+  let body;
+  if (typeof source.body === "string") {
+    body = source.body;
+  } else if (source.body !== void 0) {
+    body = JSON.stringify(source.body);
+  } else if (flat) {
+    body = embedResidual ? JSON.stringify(residual(flat)) : "";
+  } else {
+    body = "";
+  }
+  const data = {
+    query,
+    headers,
+    body,
+    body_encoding: typeof source.body_encoding === "string" ? source.body_encoding : "json"
+  };
+  if (isNonEmptyString(metadata.sessionID)) data.session_id = metadata.sessionID;
+  return data;
+}
+function residual(flat) {
+  const out = {};
+  for (const [key, value] of Object.entries(flat)) {
+    if (!MAPPED_FLAT_KEYS.has(key)) out[key] = value;
+  }
+  for (const key of ["query", "headers"]) {
+    if (flat[key] !== void 0 && !isObject(flat[key])) out[key] = flat[key];
+  }
+  return out;
+}
+function assertRequired(event, prefix) {
+  for (const field of ["type", "method", "path"]) {
+    if (!isNonEmptyString(event[field])) {
+      throw invalidPayload(`${prefix}.${field}`);
+    }
+  }
+}
+function invalidPayload(field, hint) {
+  const message = hint ?? "is required and must be a non-empty string";
+  return new ArgosValidationError(
+    `Invalid event payload: ${field} ${message}`,
+    400,
+    JSON.stringify([{ field, message }])
+  );
+}
+function isObject(value) {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+function isNonEmptyString(value) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+function firstString(...values) {
+  for (const value of values) {
+    if (isNonEmptyString(value)) return value;
+  }
+  return void 0;
 }
 
 // src/domain/models/verdict.ts
@@ -750,11 +1076,12 @@ var IngestEventUseCase = class {
     if (this.breaker.isOpen()) throw new ArgosCircuitOpenError();
     const meta = normalizeMetadata(payload, metadata, this.envId.get());
     validateMetadata(meta);
+    const apiPayload = normalizeEventPayload(payload, meta);
     await this.attachSpecValidation(payload, meta);
     const res = await this.transport.send({
       method: "POST",
       endpoint: "/api/v1/ingest",
-      body: { payload, metadata: meta }
+      body: { payload: apiPayload, metadata: meta }
     });
     if (res.status >= 200 && res.status < 300) this.breaker.recordSuccess();
     else if (res.status >= 500) this.breaker.recordFailure();
@@ -769,12 +1096,12 @@ var IngestEventUseCase = class {
     try {
       const ev = payload.event;
       const data = payload.data;
-      const method = ev == null ? void 0 : ev.method;
-      const path = ev == null ? void 0 : ev.path;
+      const method = ev?.method;
+      const path = ev?.path;
       if (!method || !path) return;
-      const headers = (data == null ? void 0 : data.headers) ?? {};
-      const query = (data == null ? void 0 : data.query) ?? {};
-      const body = data == null ? void 0 : data.body;
+      const headers = data?.headers ?? {};
+      const query = data?.query ?? {};
+      const body = data?.body;
       const result = await this.spec.validate(method, path, headers, query, body);
       if (result) meta.sdk_validation = JSON.stringify(result);
     } catch (e) {
@@ -792,18 +1119,19 @@ var IngestEventUseCase = class {
 
 // src/application/use-cases/ingest-batch.ts
 var IngestBatchUseCase = class {
-  constructor(config, transport, block, diag, envId) {
+  constructor(config, transport, block, diag, envId, cache) {
     this.config = config;
     this.transport = transport;
     this.block = block;
     this.diag = diag;
     this.envId = envId;
+    this.cache = cache;
   }
   async execute(payloads, metadatas) {
     const packets = payloads.map((p, i) => {
-      const meta = normalizeMetadata(p, metadatas == null ? void 0 : metadatas[i], this.envId.get());
+      const meta = normalizeMetadata(p, metadatas?.[i], this.envId.get());
       validateMetadata(meta);
-      return { payload: p, metadata: meta };
+      return { payload: normalizeEventPayload(p, meta), metadata: meta };
     });
     const res = await this.transport.send({
       method: "POST",
@@ -814,9 +1142,11 @@ var IngestBatchUseCase = class {
     const arr = Array.isArray(data) ? data : data.events ?? [];
     return arr.map((r, i) => {
       const ev = normalizeEventResponse(r);
-      if (this.config.autoBlockOnBlock && Verdict.isBlock(ev.signal ?? void 0)) {
-        const m = packets[i].metadata;
+      const packet = packets[i];
+      if (this.config.autoBlockOnBlock && packet && Verdict.isBlock(ev.signal ?? void 0)) {
+        const m = packet.metadata;
         if (m.client_ip && m.env_id) {
+          this.cache?.set(`ip:${m.client_ip}`, true, "Auto-blocked: BLOCK batch verdict");
           this.block.blockIP(m.client_ip, m.env_id, "Auto-blocked: BLOCK batch verdict").catch((e) => this.diag.error("Batch auto-block failed:", e));
         }
       }
@@ -881,9 +1211,11 @@ var CheckAccessUseCase = class {
       const data = ResponseInterpreter.interpret(res);
       const blocked = data.blocked ?? false;
       const reason = data.reason ?? "";
+      this.breaker.recordSuccess();
       this.cache.set(cacheKey, blocked, reason);
       return { blocked, reason };
     } catch {
+      this.breaker.recordFailure();
       return { blocked: false, reason: "" };
     }
   }
@@ -965,11 +1297,15 @@ var HealthCheckUseCase = class {
     this.transport = transport;
   }
   async execute() {
-    const res = await this.transport.send({ method: "GET", endpoint: "/health" });
-    if (!isSuccess(res)) {
+    try {
+      const res = await this.transport.send({ method: "GET", endpoint: "/health" });
+      if (!isSuccess(res)) {
+        return {};
+      }
+      return ResponseInterpreter.interpret(res);
+    } catch {
       return {};
     }
-    return ResponseInterpreter.interpret(res);
   }
 };
 
@@ -1031,6 +1367,7 @@ var ArgosClient = class _ArgosClient {
   healthUc;
   queue;
   diag;
+  bootstrap;
   constructor(options, ports = {}) {
     this.config = mergeDefaults(options);
     this.env = { value: this.config.environmentId };
@@ -1046,7 +1383,7 @@ var ArgosClient = class _ArgosClient {
     const specSource = ports.specSource ?? new FetchSpecSource(this.transport);
     this.spec = new SpecValidationService(specSource, this.config.specCacheTtl, clock, this.diag);
     this.blockUc = new BlockEntityUseCase(this.transport);
-    this.ingestBatchUc = new IngestBatchUseCase(this.config, this.transport, this.blockUc, this.diag, envProvider);
+    this.ingestBatchUc = new IngestBatchUseCase(this.config, this.transport, this.blockUc, this.diag, envProvider, cache);
     this.ingestEvent = new IngestEventUseCase(
       this.config,
       this.transport,
@@ -1071,7 +1408,7 @@ var ArgosClient = class _ArgosClient {
     this.healthUc = new HealthCheckUseCase(this.transport);
     this.queue = new EventQueueUseCase(this.config, this.ingestBatchUc, this.diag);
     if (this.config.queueSize > 0) this.queue.start();
-    if (!this.env.value) this.detectEnvUc.execute().catch(() => {
+    if (!this.env.value) this.bootstrap = this.detectEnvUc.execute().catch(() => {
     });
     this.spec.initialize().catch(() => {
     });
@@ -1083,7 +1420,10 @@ var ArgosClient = class _ArgosClient {
     return c;
   }
   async initialize() {
-    if (!this.env.value) await this.detectEnvUc.execute();
+    if (this.bootstrap) await this.bootstrap;
+    if (!this.env.value) this.bootstrap = this.detectEnvUc.execute().catch(() => {
+    });
+    if (this.bootstrap) await this.bootstrap;
   }
   getConfig() {
     return this.config;
@@ -1126,13 +1466,13 @@ var ArgosClient = class _ArgosClient {
     this.queue.stop();
   }
 };
-async function createClient(options) {
-  const c = new ArgosClient(options);
+async function createClient(options, ports) {
+  const c = new ArgosClient(options, ports);
   await c.initialize();
   return c;
 }
-function createClientSync(options) {
-  return new ArgosClient(options);
+function createClientSync(options, ports) {
+  return new ArgosClient(options, ports);
 }
 var argosClient = ArgosClient;
 
@@ -1228,7 +1568,6 @@ function extractClientIp(directIpStr, xForwardedFor, xRealIp, trustedProxies) {
 // src/middleware/express.ts
 var DEFAULT_EXCLUDE_PATHS = ["/health", "/metrics", "/_health"];
 function createExpressMiddleware(client, options = {}) {
-  const clientConfig = client.getConfig();
   const {
     mode = "async",
     includeHeaders = true,
@@ -1291,7 +1630,7 @@ function createExpressMiddleware(client, options = {}) {
         });
         const signal = event.verdict || event.signal || "ALLOW";
         const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
-        const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
+        const reason = event.anomalyScore !== null ? `anomaly_score=${event.anomalyScore}` : "ingest_response";
         const decision = { verdict, reason };
         req.argosDecision = decision;
         if (verdict === "block") {
@@ -1303,12 +1642,10 @@ function createExpressMiddleware(client, options = {}) {
           });
         }
       } else {
-        client.ingest(payload, {
+        client.queueEvent(payload, {
           source: "middleware-express-async",
           client_ip: clientIp,
           env_id: environmentId
-        }).catch((err) => {
-          console.error("[Argos] Async ingest error:", err);
         });
       }
     } catch (error) {
@@ -1316,9 +1653,8 @@ function createExpressMiddleware(client, options = {}) {
     }
     const originalJson = res.json.bind(res);
     res.json = (body) => {
-      var _a, _b;
-      res.setHeader("X-Argos-Verdict", mode === "sync" ? ((_a = req.argosDecision) == null ? void 0 : _a.verdict) || "allow" : "allow");
-      res.setHeader("X-Argos-Reason", mode === "sync" ? ((_b = req.argosDecision) == null ? void 0 : _b.reason) || "sync_complete" : "async_pending");
+      res.setHeader("X-Argos-Verdict", mode === "sync" ? req.argosDecision?.verdict || "allow" : "allow");
+      res.setHeader("X-Argos-Reason", mode === "sync" ? req.argosDecision?.reason || "sync_complete" : "async_pending");
       return originalJson(body);
     };
     next();
@@ -1347,7 +1683,6 @@ function getUserId(req, header) {
 var import_fastify_plugin = __toESM(require("fastify-plugin"), 1);
 var DEFAULT_EXCLUDE_PATHS2 = ["/health", "/metrics", "/_health"];
 var createFastifyMiddleware = (0, import_fastify_plugin.default)(async (fastify, options) => {
-  const clientConfig = options.client.getConfig();
   const {
     client,
     mode = "async",
@@ -1410,7 +1745,7 @@ var createFastifyMiddleware = (0, import_fastify_plugin.default)(async (fastify,
         });
         const signal = event.verdict || event.signal || "ALLOW";
         const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
-        const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
+        const reason = event.anomalyScore !== null ? `anomaly_score=${event.anomalyScore}` : "ingest_response";
         const decision = { verdict, reason };
         request.argosDecision = decision;
         if (verdict === "block") {
@@ -1428,9 +1763,10 @@ var createFastifyMiddleware = (0, import_fastify_plugin.default)(async (fastify,
     }
   });
   fastify.addHook("onSend", async (request, reply) => {
+    if (reply.hasHeader("X-Argos-Verdict")) return;
     const decision = request.argosDecision;
-    reply.header("X-Argos-Verdict", (decision == null ? void 0 : decision.verdict) || "allow");
-    reply.header("X-Argos-Reason", (decision == null ? void 0 : decision.reason) || (mode === "async" ? "async_pending" : "sync_complete"));
+    reply.header("X-Argos-Verdict", decision?.verdict || "allow");
+    reply.header("X-Argos-Reason", decision?.reason || (mode === "async" ? "async_pending" : "sync_complete"));
   });
 }, {
   name: "argos-fastify",
@@ -1454,14 +1790,14 @@ function getUserId2(request, header) {
 // src/middleware/koa.ts
 var DEFAULT_EXCLUDE_PATHS3 = ["/health", "/metrics", "/_health"];
 function createKoaMiddleware(options) {
-  const clientConfig = options.client.getConfig();
   const {
     client,
     mode = "async",
     includeHeaders = true,
     excludePaths = DEFAULT_EXCLUDE_PATHS3,
     identityHeader = "X-User-ID",
-    checkBlocklist = true
+    checkBlocklist = true,
+    includeBody = true
   } = options;
   return async (ctx, next) => {
     const environmentId = options.environmentId || client.getEnvironmentId();
@@ -1484,7 +1820,7 @@ function createKoaMiddleware(options) {
       }
     }
     let requestBody = null;
-    if (options.includeBody !== false && ctx.request.body) {
+    if (includeBody && ctx.request.body) {
       requestBody = typeof ctx.request.body === "string" ? ctx.request.body : JSON.stringify(ctx.request.body);
     }
     const payload = {
@@ -1516,7 +1852,7 @@ function createKoaMiddleware(options) {
         });
         const signal = event.verdict || event.signal || "ALLOW";
         const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
-        const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
+        const reason = event.anomalyScore !== null ? `anomaly_score=${event.anomalyScore}` : "ingest_response";
         const decision2 = { verdict, reason };
         ctx.argosDecision = decision2;
         if (verdict === "block") {
@@ -1538,8 +1874,8 @@ function createKoaMiddleware(options) {
     }
     await next();
     const decision = ctx.argosDecision;
-    ctx.set("X-Argos-Verdict", (decision == null ? void 0 : decision.verdict) || "allow");
-    ctx.set("X-Argos-Reason", (decision == null ? void 0 : decision.reason) || (mode === "async" ? "async_pending" : "sync_complete"));
+    ctx.set("X-Argos-Verdict", decision?.verdict || "allow");
+    ctx.set("X-Argos-Reason", decision?.reason || (mode === "async" ? "async_pending" : "sync_complete"));
   };
 }
 function getClientIp3(ctx, trustedProxies) {
@@ -1566,7 +1902,6 @@ var TransportError = class extends Error {
     this.name = "TransportError";
   }
 };
-var version = "1.1.6";
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
   ArgosAPIError,
@@ -1593,6 +1928,7 @@ var version = "1.1.6";
   OpenApiValidator,
   RetryCalculator,
   RetryStrategy,
+  SDK_VERSION,
   SpecValidationService,
   SystemClock,
   TransportError,

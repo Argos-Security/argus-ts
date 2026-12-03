@@ -3,7 +3,7 @@ import {
   argosClient,
   createClient,
   createClientSync
-} from "./chunk-OMV2T26W.js";
+} from "./chunk-5BP5IBR4.js";
 import {
   ArgosAPIError,
   ArgosAuthenticationError,
@@ -14,7 +14,7 @@ import {
   ArgosValidationError,
   Event,
   normalizeEventResponse
-} from "./chunk-6IWR75EG.js";
+} from "./chunk-OTNUC4RY.js";
 export {
   ArgosAPIError,
   ArgosAuthenticationError,

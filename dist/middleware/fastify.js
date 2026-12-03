@@ -6,7 +6,6 @@ import {
 import fp from "fastify-plugin";
 var DEFAULT_EXCLUDE_PATHS = ["/health", "/metrics", "/_health"];
 var createFastifyMiddleware = fp(async (fastify, options) => {
-  const clientConfig = options.client.getConfig();
   const {
     client,
     mode = "async",
@@ -69,7 +68,7 @@ var createFastifyMiddleware = fp(async (fastify, options) => {
         });
         const signal = event.verdict || event.signal || "ALLOW";
         const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
-        const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
+        const reason = event.anomalyScore !== null ? `anomaly_score=${event.anomalyScore}` : "ingest_response";
         const decision = { verdict, reason };
         request.argosDecision = decision;
         if (verdict === "block") {
@@ -87,9 +86,10 @@ var createFastifyMiddleware = fp(async (fastify, options) => {
     }
   });
   fastify.addHook("onSend", async (request, reply) => {
+    if (reply.hasHeader("X-Argos-Verdict")) return;
     const decision = request.argosDecision;
-    reply.header("X-Argos-Verdict", (decision == null ? void 0 : decision.verdict) || "allow");
-    reply.header("X-Argos-Reason", (decision == null ? void 0 : decision.reason) || (mode === "async" ? "async_pending" : "sync_complete"));
+    reply.header("X-Argos-Verdict", decision?.verdict || "allow");
+    reply.header("X-Argos-Reason", decision?.reason || (mode === "async" ? "async_pending" : "sync_complete"));
   });
 }, {
   name: "argos-fastify",

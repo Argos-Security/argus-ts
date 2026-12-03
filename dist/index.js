@@ -11,6 +11,7 @@ import {
   OpenApiValidator,
   RetryCalculator,
   RetryStrategy,
+  SDK_VERSION,
   SpecValidationService,
   SystemClock,
   VERDICT_ALLOW,
@@ -27,7 +28,7 @@ import {
   validateMetadata,
   validateRFC3339,
   validateUUID
-} from "./chunk-OMV2T26W.js";
+} from "./chunk-5BP5IBR4.js";
 import {
   Decision,
   isAllowed,
@@ -45,7 +46,7 @@ import {
   ArgosValidationError,
   Event,
   normalizeEventResponse
-} from "./chunk-6IWR75EG.js";
+} from "./chunk-OTNUC4RY.js";
 
 // src/utils/ip.ts
 import * as net from "net";
@@ -96,7 +97,6 @@ function extractClientIp(directIpStr, xForwardedFor, xRealIp, trustedProxies) {
 // src/middleware/express.ts
 var DEFAULT_EXCLUDE_PATHS = ["/health", "/metrics", "/_health"];
 function createExpressMiddleware(client, options = {}) {
-  const clientConfig = client.getConfig();
   const {
     mode = "async",
     includeHeaders = true,
@@ -159,7 +159,7 @@ function createExpressMiddleware(client, options = {}) {
         });
         const signal = event.verdict || event.signal || "ALLOW";
         const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
-        const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
+        const reason = event.anomalyScore !== null ? `anomaly_score=${event.anomalyScore}` : "ingest_response";
         const decision = { verdict, reason };
         req.argosDecision = decision;
         if (verdict === "block") {
@@ -171,12 +171,10 @@ function createExpressMiddleware(client, options = {}) {
           });
         }
       } else {
-        client.ingest(payload, {
+        client.queueEvent(payload, {
           source: "middleware-express-async",
           client_ip: clientIp,
           env_id: environmentId
-        }).catch((err) => {
-          console.error("[Argos] Async ingest error:", err);
         });
       }
     } catch (error) {
@@ -184,9 +182,8 @@ function createExpressMiddleware(client, options = {}) {
     }
     const originalJson = res.json.bind(res);
     res.json = (body) => {
-      var _a, _b;
-      res.setHeader("X-Argos-Verdict", mode === "sync" ? ((_a = req.argosDecision) == null ? void 0 : _a.verdict) || "allow" : "allow");
-      res.setHeader("X-Argos-Reason", mode === "sync" ? ((_b = req.argosDecision) == null ? void 0 : _b.reason) || "sync_complete" : "async_pending");
+      res.setHeader("X-Argos-Verdict", mode === "sync" ? req.argosDecision?.verdict || "allow" : "allow");
+      res.setHeader("X-Argos-Reason", mode === "sync" ? req.argosDecision?.reason || "sync_complete" : "async_pending");
       return originalJson(body);
     };
     next();
@@ -215,7 +212,6 @@ function getUserId(req, header) {
 import fp from "fastify-plugin";
 var DEFAULT_EXCLUDE_PATHS2 = ["/health", "/metrics", "/_health"];
 var createFastifyMiddleware = fp(async (fastify, options) => {
-  const clientConfig = options.client.getConfig();
   const {
     client,
     mode = "async",
@@ -278,7 +274,7 @@ var createFastifyMiddleware = fp(async (fastify, options) => {
         });
         const signal = event.verdict || event.signal || "ALLOW";
         const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
-        const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
+        const reason = event.anomalyScore !== null ? `anomaly_score=${event.anomalyScore}` : "ingest_response";
         const decision = { verdict, reason };
         request.argosDecision = decision;
         if (verdict === "block") {
@@ -296,9 +292,10 @@ var createFastifyMiddleware = fp(async (fastify, options) => {
     }
   });
   fastify.addHook("onSend", async (request, reply) => {
+    if (reply.hasHeader("X-Argos-Verdict")) return;
     const decision = request.argosDecision;
-    reply.header("X-Argos-Verdict", (decision == null ? void 0 : decision.verdict) || "allow");
-    reply.header("X-Argos-Reason", (decision == null ? void 0 : decision.reason) || (mode === "async" ? "async_pending" : "sync_complete"));
+    reply.header("X-Argos-Verdict", decision?.verdict || "allow");
+    reply.header("X-Argos-Reason", decision?.reason || (mode === "async" ? "async_pending" : "sync_complete"));
   });
 }, {
   name: "argos-fastify",
@@ -322,14 +319,14 @@ function getUserId2(request, header) {
 // src/middleware/koa.ts
 var DEFAULT_EXCLUDE_PATHS3 = ["/health", "/metrics", "/_health"];
 function createKoaMiddleware(options) {
-  const clientConfig = options.client.getConfig();
   const {
     client,
     mode = "async",
     includeHeaders = true,
     excludePaths = DEFAULT_EXCLUDE_PATHS3,
     identityHeader = "X-User-ID",
-    checkBlocklist = true
+    checkBlocklist = true,
+    includeBody = true
   } = options;
   return async (ctx, next) => {
     const environmentId = options.environmentId || client.getEnvironmentId();
@@ -352,7 +349,7 @@ function createKoaMiddleware(options) {
       }
     }
     let requestBody = null;
-    if (options.includeBody !== false && ctx.request.body) {
+    if (includeBody && ctx.request.body) {
       requestBody = typeof ctx.request.body === "string" ? ctx.request.body : JSON.stringify(ctx.request.body);
     }
     const payload = {
@@ -384,7 +381,7 @@ function createKoaMiddleware(options) {
         });
         const signal = event.verdict || event.signal || "ALLOW";
         const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
-        const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
+        const reason = event.anomalyScore !== null ? `anomaly_score=${event.anomalyScore}` : "ingest_response";
         const decision2 = { verdict, reason };
         ctx.argosDecision = decision2;
         if (verdict === "block") {
@@ -406,8 +403,8 @@ function createKoaMiddleware(options) {
     }
     await next();
     const decision = ctx.argosDecision;
-    ctx.set("X-Argos-Verdict", (decision == null ? void 0 : decision.verdict) || "allow");
-    ctx.set("X-Argos-Reason", (decision == null ? void 0 : decision.reason) || (mode === "async" ? "async_pending" : "sync_complete"));
+    ctx.set("X-Argos-Verdict", decision?.verdict || "allow");
+    ctx.set("X-Argos-Reason", decision?.reason || (mode === "async" ? "async_pending" : "sync_complete"));
   };
 }
 function getClientIp3(ctx, trustedProxies) {
@@ -434,7 +431,6 @@ var TransportError = class extends Error {
     this.name = "TransportError";
   }
 };
-var version = "1.1.6";
 export {
   ArgosAPIError,
   ArgosAuthenticationError,
@@ -460,6 +456,7 @@ export {
   OpenApiValidator,
   RetryCalculator,
   RetryStrategy,
+  SDK_VERSION,
   SpecValidationService,
   SystemClock,
   TransportError,
@@ -485,5 +482,5 @@ export {
   validateMetadata,
   validateRFC3339,
   validateUUID,
-  version
+  SDK_VERSION as version
 };

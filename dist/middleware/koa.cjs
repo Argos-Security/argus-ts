@@ -1,3 +1,4 @@
+"use strict";
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -82,14 +83,14 @@ function extractClientIp(directIpStr, xForwardedFor, xRealIp, trustedProxies) {
 // src/middleware/koa.ts
 var DEFAULT_EXCLUDE_PATHS = ["/health", "/metrics", "/_health"];
 function createKoaMiddleware(options) {
-  const clientConfig = options.client.getConfig();
   const {
     client,
     mode = "async",
     includeHeaders = true,
     excludePaths = DEFAULT_EXCLUDE_PATHS,
     identityHeader = "X-User-ID",
-    checkBlocklist = true
+    checkBlocklist = true,
+    includeBody = true
   } = options;
   return async (ctx, next) => {
     const environmentId = options.environmentId || client.getEnvironmentId();
@@ -112,7 +113,7 @@ function createKoaMiddleware(options) {
       }
     }
     let requestBody = null;
-    if (options.includeBody !== false && ctx.request.body) {
+    if (includeBody && ctx.request.body) {
       requestBody = typeof ctx.request.body === "string" ? ctx.request.body : JSON.stringify(ctx.request.body);
     }
     const payload = {
@@ -144,7 +145,7 @@ function createKoaMiddleware(options) {
         });
         const signal = event.verdict || event.signal || "ALLOW";
         const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
-        const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
+        const reason = event.anomalyScore !== null ? `anomaly_score=${event.anomalyScore}` : "ingest_response";
         const decision2 = { verdict, reason };
         ctx.argosDecision = decision2;
         if (verdict === "block") {
@@ -166,8 +167,8 @@ function createKoaMiddleware(options) {
     }
     await next();
     const decision = ctx.argosDecision;
-    ctx.set("X-Argos-Verdict", (decision == null ? void 0 : decision.verdict) || "allow");
-    ctx.set("X-Argos-Reason", (decision == null ? void 0 : decision.reason) || (mode === "async" ? "async_pending" : "sync_complete"));
+    ctx.set("X-Argos-Verdict", decision?.verdict || "allow");
+    ctx.set("X-Argos-Reason", decision?.reason || (mode === "async" ? "async_pending" : "sync_complete"));
   };
 }
 function getClientIp(ctx, trustedProxies) {

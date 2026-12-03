@@ -1,3 +1,4 @@
+"use strict";
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __getOwnPropNames = Object.getOwnPropertyNames;
@@ -56,7 +57,7 @@ function createSupabaseMiddleware(client, options = {}) {
         }
       }
       let bodyStr = "";
-      let requestForDownstream = req;
+      const requestForDownstream = req;
       if (includeBody) {
         try {
           const cloned = req.clone();
@@ -106,12 +107,10 @@ function createSupabaseMiddleware(client, options = {}) {
             return blockedResponse(reason, reason);
           }
         } else {
-          client.ingest(payload, {
+          client.queueEvent(payload, {
             source: "middleware-supabase-async",
             client_ip: clientIp,
             env_id: environmentId
-          }).catch((err) => {
-            console.error("[Argos] Async ingest error:", err);
           });
         }
       } catch (error) {

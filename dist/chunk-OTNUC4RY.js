@@ -89,8 +89,7 @@ var Event = class {
   }
   /** Normalised verdict — checks signal, then decision.verdict, then 'pending'. */
   get verdict() {
-    var _a;
-    return this.signal ?? ((_a = this.decision) == null ? void 0 : _a.verdict) ?? "pending";
+    return this.signal ?? this.decision?.verdict ?? "pending";
   }
   get eventType() {
     if (this.payload && typeof this.payload === "object") {

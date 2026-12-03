@@ -1,3 +1,4 @@
+"use strict";
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -82,7 +83,6 @@ function extractClientIp(directIpStr, xForwardedFor, xRealIp, trustedProxies) {
 // src/middleware/express.ts
 var DEFAULT_EXCLUDE_PATHS = ["/health", "/metrics", "/_health"];
 function createExpressMiddleware(client, options = {}) {
-  const clientConfig = client.getConfig();
   const {
     mode = "async",
     includeHeaders = true,
@@ -145,7 +145,7 @@ function createExpressMiddleware(client, options = {}) {
         });
         const signal = event.verdict || event.signal || "ALLOW";
         const verdict = signal.toLowerCase() === "block" ? "block" : "allow";
-        const reason = event.anomaly_score !== void 0 ? `anomaly_score=${event.anomaly_score}` : "ingest_response";
+        const reason = event.anomalyScore !== null ? `anomaly_score=${event.anomalyScore}` : "ingest_response";
         const decision = { verdict, reason };
         req.argosDecision = decision;
         if (verdict === "block") {
@@ -157,12 +157,10 @@ function createExpressMiddleware(client, options = {}) {
           });
         }
       } else {
-        client.ingest(payload, {
+        client.queueEvent(payload, {
           source: "middleware-express-async",
           client_ip: clientIp,
           env_id: environmentId
-        }).catch((err) => {
-          console.error("[Argos] Async ingest error:", err);
         });
       }
     } catch (error) {
@@ -170,9 +168,8 @@ function createExpressMiddleware(client, options = {}) {
     }
     const originalJson = res.json.bind(res);
     res.json = (body) => {
-      var _a, _b;
-      res.setHeader("X-Argos-Verdict", mode === "sync" ? ((_a = req.argosDecision) == null ? void 0 : _a.verdict) || "allow" : "allow");
-      res.setHeader("X-Argos-Reason", mode === "sync" ? ((_b = req.argosDecision) == null ? void 0 : _b.reason) || "sync_complete" : "async_pending");
+      res.setHeader("X-Argos-Verdict", mode === "sync" ? req.argosDecision?.verdict || "allow" : "allow");
+      res.setHeader("X-Argos-Reason", mode === "sync" ? req.argosDecision?.reason || "sync_complete" : "async_pending");
       return originalJson(body);
     };
     next();

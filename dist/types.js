@@ -13,7 +13,7 @@ import {
   ArgosTimeoutError,
   ArgosValidationError,
   Event
-} from "./chunk-6IWR75EG.js";
+} from "./chunk-OTNUC4RY.js";
 export {
   ArgosAPIError,
   ArgosAuthenticationError,
