@@ -99,32 +99,61 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
       - uses: actions/download-artifact@v4
         with:
           name: ts-sdk-dist
           path: dist
-      - name: Install deps
+      # The demo apps depend on "argos-sdk": "file:../../..", which npm links
+      # as a symlink. A linked package gets none of its own dependencies, and
+      # dist/index.js imports ajv + fastify-plugin, so without this step the
+      # processes die at module resolution with ERR_MODULE_NOT_FOUND. Installing
+      # only production deps of the SDK is exactly what a real consumer gets.
+      - name: Install SDK runtime deps
+        run: npm ci --omit=dev --silent
+      - name: Install demo app deps
         working-directory: test-apps/${{ matrix.runtime }}/${{ matrix.framework }}
         run: npm install --silent
       - name: Boot mock gateway + app, smoke, block
         working-directory: test-apps/${{ matrix.runtime }}/${{ matrix.framework }}
         run: |
           set -euo pipefail
-          node "$GITHUB_WORKSPACE/scripts/mock-argos.mjs" 19000 > /tmp/mock.log 2>&1 &
-          MOCK_PID=$!
+
+          dump_logs() {
+            echo "--- app log ---"
+            tail -40 /tmp/app.log 2>/dev/null || true
+            echo "--- mock gateway log ---"
+            tail -20 /tmp/mock.log 2>/dev/null || true
+          }
+
           cleanup() {
+            status=$?
+            if [ "$status" -ne 0 ]; then dump_logs; fi
             kill -TERM -- "-${APP_PID:-0}" 2>/dev/null || true
-            kill "$MOCK_PID" 2>/dev/null || true
+            kill "${MOCK_PID:-0}" 2>/dev/null || true
+            exit "$status"
           }
           trap cleanup EXIT
+
+          node "$GITHUB_WORKSPACE/scripts/mock-argos.mjs" 19000 > /tmp/mock.log 2>&1 &
+          MOCK_PID=$!
 
           setsid bash -c "PORT=${{ matrix.port }} ${{ matrix.runner }} ${{ matrix.entry }}" > /tmp/app.log 2>&1 &
           APP_PID=$!
 
+          listening=false
           for _ in $(seq 1 120); do
-            (echo > "/dev/tcp/127.0.0.1/${{ matrix.port }}") 2>/dev/null && break
+            if (echo > "/dev/tcp/127.0.0.1/${{ matrix.port }}") 2>/dev/null; then
+              listening=true
+              break
+            fi
             sleep 0.25
           done
+          if [ "$listening" != true ]; then
+            echo "[${{ matrix.runtime }}/${{ matrix.framework }}] app never listened on port ${{ matrix.port }}" >&2
+            exit 1
+          fi
           sleep 1
 
           bash "$GITHUB_WORKSPACE/test-apps/_scripts/smoke.sh" "${{ matrix.port }}" "${{ matrix.runtime }}/${{ matrix.framework }}"
