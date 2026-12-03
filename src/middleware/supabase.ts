@@ -78,7 +78,7 @@ export function createSupabaseMiddleware(
       // can only be consumed once. Clone first so the downstream handler can
       // still read it.
       let bodyStr = '';
-      let requestForDownstream = req;
+      const requestForDownstream = req;
       if (includeBody) {
         try {
           const cloned = req.clone();
@@ -141,15 +141,12 @@ export function createSupabaseMiddleware(
             return blockedResponse(reason, reason);
           }
         } else {
-          client
-            .ingest(payload, {
-              source: 'middleware-supabase-async',
-              client_ip: clientIp,
-              env_id: environmentId,
-            })
-            .catch((err: unknown) => {
-              console.error('[Argos] Async ingest error:', err);
-            });
+          // Queue for the background batcher: async mode must never await the network.
+          client.queueEvent(payload, {
+            source: 'middleware-supabase-async',
+            client_ip: clientIp,
+            env_id: environmentId,
+          });
         }
       } catch (error) {
         console.error('[Argos] Error processing request:', error);

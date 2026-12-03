@@ -2,16 +2,17 @@
  * Argos SDK - Fastify Middleware
  */
 
-import { FastifyRequest, FastifyReply, FastifyPluginCallback } from 'fastify';
+import { FastifyRequest, FastifyReply } from 'fastify';
 import fp from 'fastify-plugin';
 import { ArgosClient } from '../composition/argos-client';
-import { Decision } from '../domain/models/decision';
+import type { DecisionData } from '../domain/models/decision';
 import { extractClientIp } from '../utils/ip';
 
 export interface FastifyMiddlewareOptions {
   client: ArgosClient;
   mode?: 'sync' | 'async';
   includeHeaders?: boolean;
+  includeBody?: boolean;
   excludePaths?: string[];
   identityHeader?: string;
   checkBlocklist?: boolean;
@@ -26,7 +27,6 @@ export const createFastifyMiddleware = fp<FastifyMiddlewareOptions>(async (
   fastify,
   options
 ) => {
-  const clientConfig = options.client.getConfig();
   const {
     client,
     mode = 'async',
@@ -98,12 +98,12 @@ export const createFastifyMiddleware = fp<FastifyMiddlewareOptions>(async (
         // Use signal from ingest response directly
         const signal = event.verdict || event.signal || 'ALLOW';
         const verdict = signal.toLowerCase() === 'block' ? 'block' : 'allow';
-        const reason = event.anomaly_score !== undefined 
-          ? `anomaly_score=${event.anomaly_score}` 
+        const reason = event.anomalyScore !== null
+          ? `anomaly_score=${event.anomalyScore}`
           : 'ingest_response';
-        
-        const decision: Decision = { verdict, reason };
-        (request as FastifyRequest & { argosDecision?: Decision }).argosDecision = decision;
+
+        const decision: DecisionData = { verdict, reason };
+        (request as FastifyRequest & { argosDecision?: DecisionData }).argosDecision = decision;
 
         if (verdict === 'block') {
           return reply.status(403).send({ error: 'blocked', reason: reason });
@@ -121,7 +121,10 @@ export const createFastifyMiddleware = fp<FastifyMiddlewareOptions>(async (
   });
 
   fastify.addHook('onSend', async (request: FastifyRequest, reply: FastifyReply) => {
-    const decision = (request as FastifyRequest & { argosDecision?: Decision }).argosDecision;
+    // Blocklist / sync-block responses set the headers themselves; never
+    // overwrite a real BLOCK verdict with the default allow.
+    if (reply.hasHeader('X-Argos-Verdict')) return;
+    const decision = (request as FastifyRequest & { argosDecision?: DecisionData }).argosDecision;
     reply.header('X-Argos-Verdict', decision?.verdict || 'allow');
     reply.header('X-Argos-Reason', decision?.reason || (mode === 'async' ? 'async_pending' : 'sync_complete'));
   });

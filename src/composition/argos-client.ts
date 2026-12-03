@@ -40,6 +40,7 @@ export class ArgosClient {
   private readonly healthUc:     HealthCheckUseCase;
   private readonly queue:        EventQueueUseCase;
   private readonly diag:         Diagnostics;
+  private bootstrap?:            Promise<void>;
 
   constructor(options: ArgosOptions, ports: ArgosClientPorts = {}) {
     this.config = mergeDefaults(options);
@@ -60,7 +61,7 @@ export class ArgosClient {
 
     this.spec        = new SpecValidationService(specSource, this.config.specCacheTtl, clock, this.diag);
     this.blockUc     = new BlockEntityUseCase(this.transport);
-    this.ingestBatchUc = new IngestBatchUseCase(this.config, this.transport, this.blockUc, this.diag, envProvider);
+    this.ingestBatchUc = new IngestBatchUseCase(this.config, this.transport, this.blockUc, this.diag, envProvider, cache);
     this.ingestEvent = new IngestEventUseCase(
       this.config, this.transport, this.spec, cache, breaker,
       this.blockUc, this.diag, envProvider,
@@ -79,7 +80,9 @@ export class ArgosClient {
     if (this.config.queueSize > 0) this.queue.start();
 
     // Fire-and-forget bootstrap — parity with Go/C#/Dart/Rust SDKs.
-    if (!this.env.value) this.detectEnvUc.execute().catch(() => {});
+    // Kept as a promise so `initialize()` awaits the same request instead of
+    // firing a duplicate `GET /api/v1/me`.
+    if (!this.env.value) this.bootstrap = this.detectEnvUc.execute().catch(() => {});
     this.spec.initialize().catch(() => {});
   }
 
@@ -91,7 +94,9 @@ export class ArgosClient {
   }
 
   async initialize(): Promise<void> {
-    if (!this.env.value) await this.detectEnvUc.execute();
+    if (this.bootstrap) await this.bootstrap;
+    if (!this.env.value) this.bootstrap = this.detectEnvUc.execute().catch(() => {});
+    if (this.bootstrap) await this.bootstrap;
   }
 
   getConfig(): ArgosConfig            { return this.config; }
@@ -134,14 +139,14 @@ export class ArgosClient {
   close(): void { this.queue.stop(); }
 }
 
-export async function createClient(options: ArgosOptions): Promise<ArgosClient> {
-  const c = new ArgosClient(options);
+export async function createClient(options: ArgosOptions, ports?: ArgosClientPorts): Promise<ArgosClient> {
+  const c = new ArgosClient(options, ports);
   await c.initialize();
   return c;
 }
 
-export function createClientSync(options: ArgosOptions): ArgosClient {
-  return new ArgosClient(options);
+export function createClientSync(options: ArgosOptions, ports?: ArgosClientPorts): ArgosClient {
+  return new ArgosClient(options, ports);
 }
 
 export const argosClient = ArgosClient;

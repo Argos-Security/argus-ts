@@ -7,7 +7,7 @@ import { BlocklistCache } from '../../domain/caching';
 import { CircuitBreaker } from '../../domain/resilience';
 import { ArgosCircuitOpenError } from '../../domain/errors';
 import { Event, normalizeEventResponse } from '../../domain/models/event';
-import { normalizeMetadata } from '../../domain/events/event-normalizer';
+import { normalizeEventPayload, normalizeMetadata } from '../../domain/events/event-normalizer';
 import { Verdict } from '../../domain/models/verdict';
 import { validateMetadata } from '../../domain/validation/metadata-validator';
 import type { ArgosTransport } from '../../ports/outbound/transport';
@@ -38,12 +38,15 @@ export class IngestEventUseCase {
 
     const meta = normalizeMetadata(payload, metadata, this.envId.get());
     validateMetadata(meta);
+    // Normalise flat ergonomic events into the v2 parser shape before the
+    // request leaves the process; reject client-side when it cannot be built.
+    const apiPayload = normalizeEventPayload(payload, meta);
     await this.attachSpecValidation(payload, meta);
 
     const res = await this.transport.send({
       method:   'POST',
       endpoint: '/api/v1/ingest',
-      body:     { payload, metadata: meta },
+      body:     { payload: apiPayload, metadata: meta },
     });
 
     if (res.status >= 200 && res.status < 300) this.breaker.recordSuccess();

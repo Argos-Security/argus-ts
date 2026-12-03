@@ -58,9 +58,12 @@ export class CheckAccessUseCase {
       const data = ResponseInterpreter.interpret(res) as { blocked?: boolean; reason?: string };
       const blocked = data.blocked ?? false;
       const reason  = data.reason ?? '';
+      this.breaker.recordSuccess();
       this.cache.set(cacheKey, blocked, reason);
       return { blocked, reason };
     } catch {
+      // Fail open, but feed the breaker so repeated outages short-circuit.
+      this.breaker.recordFailure();
       return { blocked: false, reason: '' };
     }
   }

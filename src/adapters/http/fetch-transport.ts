@@ -6,8 +6,16 @@ import { ArgosError, ArgosCircuitOpenError, ArgosTimeoutError } from '../../doma
 import { CircuitBreaker, RetryCalculator } from '../../domain/resilience';
 import type { ArgosTransport, TransportRequest, TransportResponse } from '../../ports/outbound/transport';
 import type { Diagnostics } from '../../ports/outbound/diagnostics';
+import { SDK_VERSION } from '../../version';
 
 interface EnvProvider { get(): string }
+
+function describeNetworkError(err: Error): string {
+  const cause = (err as Error & { cause?: { message?: string; code?: string } }).cause;
+  if (cause?.code) return `${err.message} (${cause.code})`;
+  if (cause?.message) return `${err.message} (${cause.message})`;
+  return err.message;
+}
 
 export class FetchArgosTransport implements ArgosTransport {
   private retry: RetryCalculator;
@@ -65,12 +73,19 @@ export class FetchArgosTransport implements ArgosTransport {
         return { status, body, retryAfterSecs };
       } catch (e) {
         const err = e as Error;
-        const isTimeout = err.name === 'TimeoutError' || err.message.includes('timeout');
-        const isNetwork = err.message.includes('Failed to fetch') || err.message.includes('NetworkError');
+        const isTimeout = err.name === 'TimeoutError' || err.name === 'AbortError'
+          || err.message.includes('timeout');
+        // Node's undici reports DNS/connection failures as `TypeError: fetch failed`
+        // with the real reason on `cause`; browsers use `TypeError: Failed to fetch`.
+        const isNetwork = err.name === 'TypeError'
+          || err.message.includes('fetch failed')
+          || err.message.includes('Failed to fetch')
+          || err.message.includes('NetworkError')
+          || err.message.includes('ECONNREFUSED');
         if (isTimeout) {
           lastError = new ArgosTimeoutError(`Request timeout: ${err.message}`);
         } else if (isNetwork) {
-          lastError = new ArgosError(`Connection error: ${err.message}`);
+          lastError = new ArgosError(`Connection error: ${describeNetworkError(err)}`);
         } else {
           this.breaker.recordFailure();
           throw new ArgosError(`Unexpected error: ${err.message}`);
@@ -100,7 +115,7 @@ export class FetchArgosTransport implements ArgosTransport {
     const h: Record<string, string> = {
       'Content-Type':            'application/json',
       'X-API-Key':               this.config.apiKey,
-      'User-Agent':              'Argos-TypeScript-SDK/1.0.0',
+      'User-Agent':              `Argos-TypeScript-SDK/${SDK_VERSION}`,
       'X-Argos-Schema-Version':  '2',
     };
     const eid = this.envId.get();

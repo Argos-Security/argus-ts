@@ -21,6 +21,8 @@ export type {
   ArgosOptions, ArgosConfig, ProxyOptions, ProxyResponse, ProxySecurityResult,
 } from './domain/configuration';
 
+export { SDK_VERSION } from './version';
+
 export {
   ArgosError, ArgosAPIError, ArgosAuthenticationError, ArgosRateLimitError,
   ArgosTimeoutError, ArgosCircuitOpenError, ArgosValidationError, ArgosQueueFullError,
@@ -29,7 +31,7 @@ export {
 
 export {
   Event, normalizeEventResponse,
-  type EventData, type Session, type Investigation,
+  type EventData, type DecisionData, type Session, type Investigation,
   type BlockStatus, type BlocklistEntry,
   Decision, isAllowed, isBlocked, isPending,
   Verdict, VERDICT_ALLOW, VERDICT_BLOCK, VERDICT_PENDING, VERDICT_FLAG,
@@ -92,4 +94,4 @@ export class TransportError extends Error {
 /** @deprecated functionality split into `CheckAccessUseCase` and `BlockEntityUseCase`. */
 export { BlockEntityUseCase as BlocklistManager } from './application/use-cases/block-entity';
 
-export const version = '1.1.6';
+export { SDK_VERSION as version } from './version';

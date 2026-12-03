@@ -4,7 +4,7 @@
 
 import { Request, Response, NextFunction, RequestHandler } from 'express';
 import { ArgosClient } from '../composition/argos-client';
-import type { Decision } from '../domain/models/decision';
+import type { DecisionData } from '../domain/models/decision';
 import { extractClientIp } from '../utils/ip';
 
 export interface ExpressMiddlewareOptions {
@@ -23,7 +23,6 @@ export function createExpressMiddleware(
   client: ArgosClient,
   options: ExpressMiddlewareOptions = {}
 ): RequestHandler {
-  const clientConfig = client.getConfig();
   const {
     mode = 'async',
     includeHeaders = true,
@@ -95,12 +94,12 @@ export function createExpressMiddleware(
 
         const signal = event.verdict || event.signal || 'ALLOW';
         const verdict = signal.toLowerCase() === 'block' ? 'block' : 'allow';
-        const reason = event.anomaly_score !== undefined 
-          ? `anomaly_score=${event.anomaly_score}` 
+        const reason = event.anomalyScore !== null
+          ? `anomaly_score=${event.anomalyScore}`
           : 'ingest_response';
 
-        const decision: Decision = { verdict, reason };
-        (req as Request & { argosDecision?: Decision }).argosDecision = decision;
+        const decision: DecisionData = { verdict, reason };
+        (req as Request & { argosDecision?: DecisionData }).argosDecision = decision;
 
         if (verdict === 'block') {
           res.setHeader('X-Argos-Verdict', 'block');
@@ -111,12 +110,11 @@ export function createExpressMiddleware(
           });
         }
       } else {
-        client.ingest(payload, { 
+        // Queue for the background batcher: async mode must never await the network.
+        client.queueEvent(payload, {
           source: 'middleware-express-async',
           client_ip: clientIp,
           env_id: environmentId,
-        }).catch(err => {
-          console.error('[Argos] Async ingest error:', err);
         });
       }
     } catch (error) {
@@ -126,10 +124,10 @@ export function createExpressMiddleware(
     const originalJson = res.json.bind(res);
     res.json = (body: unknown) => {
       res.setHeader('X-Argos-Verdict', mode === 'sync' ? 
-        ((req as Request & { argosDecision?: Decision }).argosDecision?.verdict || 'allow') : 
+        ((req as Request & { argosDecision?: DecisionData }).argosDecision?.verdict || 'allow') : 
         'allow');
       res.setHeader('X-Argos-Reason', mode === 'sync' ? 
-        ((req as Request & { argosDecision?: Decision }).argosDecision?.reason || 'sync_complete') : 
+        ((req as Request & { argosDecision?: DecisionData }).argosDecision?.reason || 'sync_complete') : 
         'async_pending');
       return originalJson(body);
     };

@@ -4,13 +4,14 @@
 
 import { Context, Next } from 'koa';
 import { ArgosClient } from '../composition/argos-client';
-import { Decision } from '../domain/models/decision';
+import type { DecisionData } from '../domain/models/decision';
 import { extractClientIp } from '../utils/ip';
 
 export interface KoaMiddlewareOptions {
   client: ArgosClient;
   mode?: 'sync' | 'async';
   includeHeaders?: boolean;
+  includeBody?: boolean;
   excludePaths?: string[];
   identityHeader?: string;
   checkBlocklist?: boolean;
@@ -20,7 +21,6 @@ export interface KoaMiddlewareOptions {
 const DEFAULT_EXCLUDE_PATHS = ['/health', '/metrics', '/_health'];
 
 export function createKoaMiddleware(options: KoaMiddlewareOptions) {
-  const clientConfig = options.client.getConfig();
   const {
     client,
     mode = 'async',
@@ -28,6 +28,7 @@ export function createKoaMiddleware(options: KoaMiddlewareOptions) {
     excludePaths = DEFAULT_EXCLUDE_PATHS,
     identityHeader = 'X-User-ID',
     checkBlocklist = true,
+    includeBody = true,
   } = options;
 
   return async (ctx: Context, next: Next) => {
@@ -56,7 +57,7 @@ export function createKoaMiddleware(options: KoaMiddlewareOptions) {
     }
 
     let requestBody: string | null = null;
-    if (((options as any).includeBody !== false) && (ctx.request as any).body) {
+    if (includeBody && (ctx.request as any).body) {
       requestBody = typeof (ctx.request as any).body === 'string' ? (ctx.request as any).body : JSON.stringify((ctx.request as any).body);
     }
 
@@ -92,12 +93,12 @@ export function createKoaMiddleware(options: KoaMiddlewareOptions) {
         // Use signal from ingest response directly
         const signal = event.verdict || event.signal || 'ALLOW';
         const verdict = signal.toLowerCase() === 'block' ? 'block' : 'allow';
-        const reason = event.anomaly_score !== undefined 
-          ? `anomaly_score=${event.anomaly_score}` 
+        const reason = event.anomalyScore !== null
+          ? `anomaly_score=${event.anomalyScore}`
           : 'ingest_response';
-        
-        const decision: Decision = { verdict, reason };
-        (ctx as Context & { argosDecision?: Decision }).argosDecision = decision;
+
+        const decision: DecisionData = { verdict, reason };
+        (ctx as Context & { argosDecision?: DecisionData }).argosDecision = decision;
 
         if (verdict === 'block') {
           ctx.set('X-Argos-Verdict', 'block');
@@ -120,7 +121,7 @@ export function createKoaMiddleware(options: KoaMiddlewareOptions) {
     await next();
 
     // Add response headers
-    const decision = (ctx as Context & { argosDecision?: Decision }).argosDecision;
+    const decision = (ctx as Context & { argosDecision?: DecisionData }).argosDecision;
     ctx.set('X-Argos-Verdict', decision?.verdict || 'allow');
     ctx.set('X-Argos-Reason', decision?.reason || (mode === 'async' ? 'async_pending' : 'sync_complete'));
   };

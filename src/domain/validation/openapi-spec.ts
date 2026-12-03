@@ -9,7 +9,11 @@ export interface CompiledPath {
 }
 
 export class OpenApiSpec {
-  constructor(public readonly paths: ReadonlyArray<CompiledPath>) {}
+  constructor(
+    public readonly paths: ReadonlyArray<CompiledPath>,
+    /** Raw document, kept so validators can resolve `$ref`s. */
+    public readonly raw: Record<string, unknown> = {},
+  ) {}
 
   static parse(raw: string | null | undefined): OpenApiSpec | null {
     if (!raw || raw.trim().length === 0) return null;
@@ -19,10 +23,12 @@ export class OpenApiSpec {
     } catch {
       return null;
     }
-    if (!doc || typeof doc !== 'object') return null;
+    if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return null;
 
     const pathsObj = (doc as Record<string, unknown>).paths;
-    if (!pathsObj || typeof pathsObj !== 'object') return new OpenApiSpec([]);
+    if (!pathsObj || typeof pathsObj !== 'object') {
+      return new OpenApiSpec([], doc as Record<string, unknown>);
+    }
 
     const compiled: CompiledPath[] = [];
     for (const [template, item] of Object.entries(pathsObj)) {
@@ -37,11 +43,26 @@ export class OpenApiSpec {
         operations,
       });
     }
-    return new OpenApiSpec(compiled);
+    return new OpenApiSpec(compiled, doc as Record<string, unknown>);
+  }
+
+  /** Resolve a local `#/...` JSON pointer. Returns null when unresolvable. */
+  resolveRef(ref: string): Record<string, unknown> | null {
+    if (!ref.startsWith('#/')) return null;
+    let cur: unknown = this.raw;
+    for (const part of ref.slice(2).split('/')) {
+      const key = part.replace(/~1/g, '/').replace(/~0/g, '~');
+      if (!cur || typeof cur !== 'object' || !(key in (cur as Record<string, unknown>))) return null;
+      cur = (cur as Record<string, unknown>)[key];
+    }
+    return cur && typeof cur === 'object' ? cur as Record<string, unknown> : null;
   }
 }
 
 function templateToRegExp(template: string): RegExp {
-  const pattern = template.replace(/\{[^}]+\}/g, '([^/]+)');
+  const pattern = template
+    .split('/')
+    .map((segment) => segment.replace(/\{[^}]+\}/g, '([^/]+)'))
+    .join('/');
   return new RegExp(`^${pattern}$`);
 }

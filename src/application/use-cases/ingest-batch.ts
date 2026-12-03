@@ -1,7 +1,7 @@
 /** Ingest a batch of events. */
 
 import type { ArgosConfig } from '../../domain/configuration';
-import { normalizeMetadata } from '../../domain/events/event-normalizer';
+import { normalizeEventPayload, normalizeMetadata } from '../../domain/events/event-normalizer';
 import { Event, normalizeEventResponse } from '../../domain/models/event';
 import { Verdict } from '../../domain/models/verdict';
 import { validateMetadata } from '../../domain/validation/metadata-validator';
@@ -19,6 +19,7 @@ export class IngestBatchUseCase {
     private block:     BlockEntityUseCase,
     private diag:      Diagnostics,
     private envId:     EnvProvider,
+    private cache?:    { set(key: string, blocked: boolean, reason: string | null): void },
   ) {}
 
   async execute(
@@ -28,7 +29,7 @@ export class IngestBatchUseCase {
     const packets = payloads.map((p, i) => {
       const meta = normalizeMetadata(p, metadatas?.[i], this.envId.get());
       validateMetadata(meta);
-      return { payload: p, metadata: meta };
+      return { payload: normalizeEventPayload(p, meta), metadata: meta };
     });
 
     const res  = await this.transport.send({
@@ -41,9 +42,11 @@ export class IngestBatchUseCase {
 
     return (arr as Record<string, unknown>[]).map((r, i) => {
       const ev = normalizeEventResponse(r);
-      if (this.config.autoBlockOnBlock && Verdict.isBlock(ev.signal ?? undefined)) {
-        const m = packets[i].metadata;
+      const packet = packets[i];
+      if (this.config.autoBlockOnBlock && packet && Verdict.isBlock(ev.signal ?? undefined)) {
+        const m = packet.metadata;
         if (m.client_ip && m.env_id) {
+          this.cache?.set(`ip:${m.client_ip}`, true, 'Auto-blocked: BLOCK batch verdict');
           this.block.blockIP(m.client_ip, m.env_id, 'Auto-blocked: BLOCK batch verdict')
             .catch((e) => this.diag.error('Batch auto-block failed:', e));
         }

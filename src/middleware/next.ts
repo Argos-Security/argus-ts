@@ -7,8 +7,8 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { ArgosClient } from '../composition/argos-client';
-import { Decision } from '../domain/models/decision';
 import { extractClientIp } from '../utils/ip';
+import type { DecisionData } from '../domain/models/decision';
 
 export interface NextMiddlewareOptions {
   client: ArgosClient;
@@ -35,7 +35,6 @@ const DEFAULT_EXCLUDE_PATHS = ['/_next', '/static', '/api/_health', '/favicon.ic
  * });
  */
 export function createNextMiddleware(options: NextMiddlewareOptions) {
-  const clientConfig = options.client.getConfig();
   const {
     client,
     mode = 'async',
@@ -82,7 +81,7 @@ export function createNextMiddleware(options: NextMiddlewareOptions) {
         ua: request.headers.get('user-agent') || '',
       },
       data: {
-        headers: Object.fromEntries(request.headers.entries()),
+        headers: headersToObject(request.headers),
         query: Object.fromEntries(request.nextUrl.searchParams.entries()),
         body: '', // Body access in Edge Middleware is limited/streaming
         content_length: parseInt(request.headers.get('content-length') || '0'),
@@ -90,6 +89,7 @@ export function createNextMiddleware(options: NextMiddlewareOptions) {
       },
     };
 
+    let argosDecision: DecisionData | undefined;
     try {
       if (mode === 'sync') {
         const event = await client.ingest(payload, { 
@@ -101,9 +101,10 @@ export function createNextMiddleware(options: NextMiddlewareOptions) {
         // Use signal from ingest response directly
         const signal = event.verdict || event.signal || 'ALLOW';
         const verdict = signal.toLowerCase() === 'block' ? 'block' : 'allow';
-        const reason = event.anomaly_score !== undefined 
-          ? `anomaly_score=${event.anomaly_score}` 
+        const reason = event.anomalyScore !== null
+          ? `anomaly_score=${event.anomalyScore}`
           : 'ingest_response';
+        argosDecision = { verdict, reason };
 
         if (verdict === 'block') {
           return NextResponse.json(
@@ -129,9 +130,12 @@ export function createNextMiddleware(options: NextMiddlewareOptions) {
     }
 
     const response = NextResponse.next();
-    response.headers.set('X-Argos-Verdict', 'allow');
-    response.headers.set('X-Argos-Reason', mode === 'async' ? 'async_pending' : 'sync_complete');
-    
+    response.headers.set('X-Argos-Verdict', argosDecision?.verdict ?? 'allow');
+    response.headers.set(
+      'X-Argos-Reason',
+      argosDecision?.reason ?? (mode === 'async' ? 'async_pending' : 'sync_complete'),
+    );
+
     return response;
   };
 }
@@ -147,9 +151,17 @@ function getClientIp(request: NextRequest, trustedProxies?: string[]): string {
 }
 
 function getUserId(request: NextRequest): string | undefined {
-  for (const header of ['x-user-id', 'x-auth-user-id', 'x-user-id']) {
+  for (const header of ['x-user-id', 'x-auth-user-id', 'remote-user']) {
     const value = request.headers.get(header);
     if (value) return value;
   }
   return undefined;
+}
+
+/** Headers.entries() is available in Edge runtimes but not in every DOM lib
+ *  typings set; forEach is universally typed. */
+function headersToObject(headers: Headers): Record<string, string> {
+  const out: Record<string, string> = {};
+  headers.forEach((value, key) => { out[key] = value; });
+  return out;
 }
