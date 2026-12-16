@@ -1,5 +1,7 @@
 # Argos Security SDK for TypeScript and JavaScript
 
+[![CI](https://github.com/Argos-Security/argus-ts/actions/workflows/ci.yml/badge.svg)](https://github.com/Argos-Security/argus-ts/actions/workflows/ci.yml)
+
 Real-time threat detection and fraud prevention for Node services. The SDK
 sends HTTP request events to the Argos gateway, returns the ML verdict, and can
 block traffic locally from a TTL blocklist cache. Framework middleware is
@@ -7,8 +9,8 @@ provided for Express, Fastify, Koa, Next.js and Supabase Edge Functions.
 
 > **Published package.** Install it with `npm install @argossecops/argos-sdk`.
 > Documentation lives at [argossecops.com/docs](https://www.argossecops.com/docs).
-> The source repository is private; the published tarball contains the built
-> `dist`, the changelog, and these documents.
+> The published tarball contains the built `dist`, the changelog, and these
+> documents.
 
 [![npm](https://img.shields.io/npm/v/@argossecops/argos-sdk.svg)](https://www.npmjs.com/package/@argossecops/argos-sdk)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -236,7 +238,7 @@ See [docs/limits.md](docs/limits.md) for the full list. Notable ones:
 
 ## Release
 
-The package is private and is **not** published to a registry. Releases are
+Releases are
 GitHub Releases created by `.github/workflows/release.yml`, which runs only on
 `v*` tags (never on pull requests) and refuses a tag that does not match
 `package.json`:
