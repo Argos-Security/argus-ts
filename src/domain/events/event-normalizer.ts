@@ -7,7 +7,7 @@
  *  Callers may pass either a fully-formed v2 payload (middlewares do) or an
  *  ergonomic flat event such as `{ event_type: 'login', user_id: 'u1' }`.
  *  A flat event that cannot supply an actor IP is rejected client-side with an
- *  [[ArgosValidationError]] naming the missing field — the server would reject
+ *  [[ArgosValidationError]] naming the missing field - the server would reject
  *  it with a bare 400 anyway.
  */
 
@@ -20,7 +20,7 @@ export function normalizeMetadata(
 ): Record<string, string> {
   const m: Record<string, string> = { ...(metadata ?? {}) };
 
-  // env_id — strip empty so backend can fall back to API-key resolution
+  // env_id - strip empty so backend can fall back to API-key resolution
   if (!m.env_id) {
     delete m.env_id;
     if (environmentId) m.env_id = environmentId;
@@ -148,7 +148,7 @@ function normalizeFlat(
   if (!ip) {
     throw invalidPayload(
       'actor.ip',
-      'flat events need an IP — pass metadata.client_ip, payload.ip_address or actor.ip',
+      'flat events need an IP - pass metadata.client_ip, payload.ip_address or actor.ip',
     );
   }
 

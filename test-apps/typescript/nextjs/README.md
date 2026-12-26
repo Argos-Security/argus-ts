@@ -1,4 +1,4 @@
-# Next.js — build-only test
+# Next.js - build-only test
 
 Next.js requires a full project scaffold (`pages/` or `app/`, `next.config.js`,
 `package.json` with `next` script) to actually boot. We've already verified

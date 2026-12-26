@@ -57,7 +57,7 @@ known gap; none of them are hidden behind a passing mock.
 - The circuit breaker counts consecutive failures. Success resets it. There is
   no half-open probe limit beyond the timeout reset.
 - The event queue is bounded; when full it drops the **oldest** event and logs a
-  warning. A process crash loses unflushed events — there is no disk spool.
+  warning. A process crash loses unflushed events - there is no disk spool.
 - `flushInterval` is a timer, not a guarantee: a busy event loop delays it.
 
 ## Packaging

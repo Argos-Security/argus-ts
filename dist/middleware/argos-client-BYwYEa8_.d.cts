@@ -1,5 +1,5 @@
 /**
- * SDK configuration. Pure data — no I/O, no side effects.
+ * SDK configuration. Pure data - no I/O, no side effects.
  */
 interface ArgosOptions {
     /** Your Argos API key (required) */
@@ -32,7 +32,7 @@ interface ArgosOptions {
     autoBlockTTL?: number;
     /** Trusted proxies CIDR ranges */
     trustedProxies?: string[];
-    /** Environment ID — auto-detected via /api/v1/me if absent */
+    /** Environment ID - auto-detected via /api/v1/me if absent */
     environmentId?: string;
     /** OpenAPI spec cache TTL ms (default: 3600000) */
     specCacheTtl?: number;
@@ -94,7 +94,7 @@ declare class Event {
     readonly signal: string | null;
     readonly anomalyScore: number | null;
     constructor(data: EventData);
-    /** Normalised verdict — checks signal, then decision.verdict, then 'pending'. */
+    /** Normalised verdict - checks signal, then decision.verdict, then 'pending'. */
     get verdict(): string;
     get eventType(): string;
 }
@@ -165,7 +165,7 @@ interface ArgosTransport {
 /** Outbound port: where the SDK obtains the OpenAPI document. */
 interface SpecSource {
     /** Returns the raw OpenAPI document, or `null` when unavailable.
-     *  Implementations should NOT throw — callers treat null as
+     *  Implementations should NOT throw - callers treat null as
      *  "validator inactive". */
     fetch(): Promise<string | null>;
 }

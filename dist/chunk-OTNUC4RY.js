@@ -87,7 +87,7 @@ var Event = class {
     this.signal = rawSignal ?? null;
     this.anomalyScore = data.anomaly_score ?? null;
   }
-  /** Normalised verdict — checks signal, then decision.verdict, then 'pending'. */
+  /** Normalised verdict - checks signal, then decision.verdict, then 'pending'. */
   get verdict() {
     return this.signal ?? this.decision?.verdict ?? "pending";
   }

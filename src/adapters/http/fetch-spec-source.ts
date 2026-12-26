@@ -1,4 +1,4 @@
-/** Default [[SpecSource]] — fetches the OpenAPI document via the
+/** Default [[SpecSource]] - fetches the OpenAPI document via the
  *  shared transport (so it picks up SDK headers + retry behaviour). */
 
 import type { SpecSource } from '../../ports/outbound/spec-source';

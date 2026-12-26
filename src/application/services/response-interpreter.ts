@@ -8,7 +8,7 @@ import { isSuccess, type TransportResponse } from '../../ports/outbound/transpor
 
 export const ResponseInterpreter = {
   /** Parse a successful or 403-ingest response into JSON. Throws ArgosError on
-   *  other failures. A 403 on /ingest is the ML BLOCK verdict — surface its
+   *  other failures. A 403 on /ingest is the ML BLOCK verdict - surface its
    *  body to the caller so the caller can normalise it into an Event. */
   interpretIngest(res: TransportResponse): Record<string, unknown> {
     if (isSuccess(res) || res.status === 403) {

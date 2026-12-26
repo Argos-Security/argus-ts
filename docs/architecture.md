@@ -8,7 +8,7 @@ tests fast and the mocks strict.
 
 ```
 src/
-├── domain/            pure logic — no fetch, no timers, no env
+├── domain/            pure logic - no fetch, no timers, no env
 │   ├── configuration/  defaults + merge
 │   ├── models/         Event, Decision, Verdict, BlocklistEntry
 │   ├── events/         metadata + payload normalisation (v2 contract)

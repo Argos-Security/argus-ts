@@ -10,7 +10,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - npm metadata no longer points `repository` or `bugs` at the private source
   repository, which returned 404 for every public visitor. The homepage now
   points at the public documentation.
-- The package author is now `Mohamed Salahy <salahi@argossecops.com>`.
+- The package author is now `Mohamed Abdullah Salahi <salahi@argossecops.com>`.
 - The README no longer carries the private-repository CI badge, which was
   broken on npm. Naming is consistent: Argos, argossecops and argus-ts.
 - CI compatibility matrix now tests Node 18, 20 and 26; typecheck, lint,

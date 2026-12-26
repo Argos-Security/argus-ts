@@ -726,7 +726,7 @@ var SpecValidationService = class {
 // src/application/services/response-interpreter.ts
 var ResponseInterpreter = {
   /** Parse a successful or 403-ingest response into JSON. Throws ArgosError on
-   *  other failures. A 403 on /ingest is the ML BLOCK verdict — surface its
+   *  other failures. A 403 on /ingest is the ML BLOCK verdict - surface its
    *  body to the caller so the caller can normalise it into an Event. */
   interpretIngest(res) {
     if (isSuccess(res) || res.status === 403) {
@@ -785,7 +785,7 @@ var Event = class {
     this.signal = rawSignal ?? null;
     this.anomalyScore = data.anomaly_score ?? null;
   }
-  /** Normalised verdict — checks signal, then decision.verdict, then 'pending'. */
+  /** Normalised verdict - checks signal, then decision.verdict, then 'pending'. */
   get verdict() {
     return this.signal ?? this.decision?.verdict ?? "pending";
   }

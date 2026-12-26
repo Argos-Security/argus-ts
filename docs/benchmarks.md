@@ -35,7 +35,7 @@ median.
 
 ## How to read this
 
-- **Cache hit** is the `Map` lookup plus TTL check — the claim is
+- **Cache hit** is the `Map` lookup plus TTL check - the claim is
   sub-millisecond, and the measured cost is ~0.06 µs (three orders of magnitude
   below 1 ms). The TTL expiry path is covered by
   `test/domain/resilience.test.ts`.

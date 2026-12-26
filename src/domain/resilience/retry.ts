@@ -1,4 +1,4 @@
-/** Computes the delay before retry attempt N. Pure — no I/O. */
+/** Computes the delay before retry attempt N. Pure - no I/O. */
 
 export type RetryStrategyType = 'none' | 'linear' | 'exponential';
 

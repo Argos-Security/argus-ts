@@ -79,7 +79,7 @@ export class ArgosClient {
 
     if (this.config.queueSize > 0) this.queue.start();
 
-    // Fire-and-forget bootstrap — parity with Go/C#/Dart/Rust SDKs.
+    // Fire-and-forget bootstrap - parity with Go/C#/Dart/Rust SDKs.
     // Kept as a promise so `initialize()` awaits the same request instead of
     // firing a duplicate `GET /api/v1/me`.
     if (!this.env.value) this.bootstrap = this.detectEnvUc.execute().catch(() => {});

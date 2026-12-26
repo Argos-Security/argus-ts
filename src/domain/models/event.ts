@@ -47,7 +47,7 @@ export class Event {
     this.anomalyScore   = data.anomaly_score ?? null;
   }
 
-  /** Normalised verdict — checks signal, then decision.verdict, then 'pending'. */
+  /** Normalised verdict - checks signal, then decision.verdict, then 'pending'. */
   get verdict(): string {
     return this.signal ?? this.decision?.verdict ?? 'pending';
   }

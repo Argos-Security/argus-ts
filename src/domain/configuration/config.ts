@@ -1,5 +1,5 @@
 /**
- * SDK configuration. Pure data — no I/O, no side effects.
+ * SDK configuration. Pure data - no I/O, no side effects.
  */
 
 export interface ArgosOptions {
@@ -33,7 +33,7 @@ export interface ArgosOptions {
   autoBlockTTL?: number;
   /** Trusted proxies CIDR ranges */
   trustedProxies?: string[];
-  /** Environment ID — auto-detected via /api/v1/me if absent */
+  /** Environment ID - auto-detected via /api/v1/me if absent */
   environmentId?: string;
   /** OpenAPI spec cache TTL ms (default: 3600000) */
   specCacheTtl?: number;

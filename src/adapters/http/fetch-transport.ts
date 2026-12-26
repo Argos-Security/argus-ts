@@ -1,4 +1,4 @@
-/** Default outbound transport — wraps `fetch`, applies SDK headers,
+/** Default outbound transport - wraps `fetch`, applies SDK headers,
  *  runs the retry loop, and emits a `TransportResponse`. */
 
 import type { ArgosConfig } from '../../domain/configuration';

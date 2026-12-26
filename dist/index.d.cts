@@ -21,7 +21,7 @@ declare const Verdict: {
 
 /** Single source of truth for the SDK version string.
  *
- *  Must match `package.json` — `test/version.test.ts` fails the build if it
+ *  Must match `package.json` - `test/version.test.ts` fails the build if it
  *  drifts. Keep the value in plain form (no `v` prefix). */
 declare const SDK_VERSION = "1.2.1";
 
@@ -46,7 +46,7 @@ declare class CircuitBreaker {
     reset(): void;
 }
 
-/** Computes the delay before retry attempt N. Pure — no I/O. */
+/** Computes the delay before retry attempt N. Pure - no I/O. */
 type RetryStrategyType = 'none' | 'linear' | 'exponential';
 declare enum RetryStrategy {
     NONE = "none",
@@ -105,7 +105,7 @@ declare class OpenApiSpec {
 
 /** Pure validator: given a parsed [[OpenApiSpec]] and a request
  *  (method/path/headers/query/body), produce a [[SDKValidationResult]].
- *  No I/O. Never throws — validation is advisory and must fail open.
+ *  No I/O. Never throws - validation is advisory and must fail open.
  *
  *  Violation taxonomy (identical across Argos SDKs):
  *    UNKNOWN_ROUTE 80 · MISSING_PARAM 60 · INVALID_BODY 50 · TYPE_MISMATCH 30
@@ -152,7 +152,7 @@ interface IArgosClient {
     healthCheck(): Promise<Record<string, unknown>>;
 }
 
-/** Default outbound transport — wraps `fetch`, applies SDK headers,
+/** Default outbound transport - wraps `fetch`, applies SDK headers,
  *  runs the retry loop, and emits a `TransportResponse`. */
 
 interface EnvProvider {
@@ -170,7 +170,7 @@ declare class FetchArgosTransport implements ArgosTransport {
     private buildHeaders;
 }
 
-/** Default [[SpecSource]] — fetches the OpenAPI document via the
+/** Default [[SpecSource]] - fetches the OpenAPI document via the
  *  shared transport (so it picks up SDK headers + retry behaviour). */
 
 declare class FetchSpecSource implements SpecSource {
@@ -234,15 +234,15 @@ declare class BlockEntityUseCase {
 }
 
 /**
- * Argos Security SDK — TypeScript / JavaScript.
+ * Argos Security SDK - TypeScript / JavaScript.
  *
  * Hexagonal architecture:
- *   • domain/        — pure business logic, no I/O
- *   • ports/         — inbound + outbound interfaces
- *   • application/   — use cases composing the ports
- *   • adapters/http/ — concrete outbound port implementations (fetch)
- *   • composition/   — ArgosClient facade
- *   • middleware/    — framework driving adapters (express, fastify, …)
+ *   • domain/        - pure business logic, no I/O
+ *   • ports/         - inbound + outbound interfaces
+ *   • application/   - use cases composing the ports
+ *   • adapters/http/ - concrete outbound port implementations (fetch)
+ *   • composition/   - ArgosClient facade
+ *   • middleware/    - framework driving adapters (express, fastify, …)
  */
 
 declare class TransportError extends Error {

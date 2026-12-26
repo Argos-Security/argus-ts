@@ -4,8 +4,8 @@
  *   npm run build && npm run bench
  *
  * Numbers are machine-dependent; docs/benchmarks.md records the run that
- * shipped with this revision. Every benchmark uses in-memory ports — no
- * network, no timers — so the measured cost is SDK overhead only.
+ * shipped with this revision. Every benchmark uses in-memory ports - no
+ * network, no timers - so the measured cost is SDK overhead only.
  */
 
 import { performance } from 'node:perf_hooks';
@@ -183,7 +183,7 @@ async function main() {
   const activeMw = createExpressMiddleware(mwClient, { mode: 'sync', checkBlocklist: false });
   results.push(await run('Express middleware · sync, blocklist check off', 100_000, () => activeMw(req, res, next)));
 
-  console.log(`\nArgos TypeScript SDK benchmarks — Node ${process.version}\n`);
+  console.log(`\nArgos TypeScript SDK benchmarks - Node ${process.version}\n`);
   console.log('| Benchmark | Iterations | µs/op | ops/sec |');
   console.log('| --- | ---: | ---: | ---: |');
   for (const r of results) {

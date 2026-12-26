@@ -1,13 +1,13 @@
 /**
- * Argos Security SDK — TypeScript / JavaScript.
+ * Argos Security SDK - TypeScript / JavaScript.
  *
  * Hexagonal architecture:
- *   • domain/        — pure business logic, no I/O
- *   • ports/         — inbound + outbound interfaces
- *   • application/   — use cases composing the ports
- *   • adapters/http/ — concrete outbound port implementations (fetch)
- *   • composition/   — ArgosClient facade
- *   • middleware/    — framework driving adapters (express, fastify, …)
+ *   • domain/        - pure business logic, no I/O
+ *   • ports/         - inbound + outbound interfaces
+ *   • application/   - use cases composing the ports
+ *   • adapters/http/ - concrete outbound port implementations (fetch)
+ *   • composition/   - ArgosClient facade
+ *   • middleware/    - framework driving adapters (express, fastify, …)
  */
 
 // ─── Composition root + factories ───────────────────────────────────────

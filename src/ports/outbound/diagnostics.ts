@@ -7,14 +7,14 @@ export interface Diagnostics {
   error(message: string, ...args: unknown[]): void;
 }
 
-/** Default — forwards to console.* with an `[Argos-SDK]` prefix. */
+/** Default - forwards to console.* with an `[Argos-SDK]` prefix. */
 export class ConsoleDiagnostics implements Diagnostics {
   info(m: string,  ...a: unknown[]): void {  console.info('[Argos-SDK]', m, ...a); }
   warn(m: string,  ...a: unknown[]): void {  console.warn('[Argos-SDK]', m, ...a); }
   error(m: string, ...a: unknown[]): void { console.error('[Argos-SDK]', m, ...a); }
 }
 
-/** No-op — useful in tests. */
+/** No-op - useful in tests. */
 export class NullDiagnostics implements Diagnostics {
   info(): void  {}
   warn(): void  {}

@@ -7,13 +7,13 @@ interface Diagnostics {
     warn(message: string, ...args: unknown[]): void;
     error(message: string, ...args: unknown[]): void;
 }
-/** Default — forwards to console.* with an `[Argos-SDK]` prefix. */
+/** Default - forwards to console.* with an `[Argos-SDK]` prefix. */
 declare class ConsoleDiagnostics implements Diagnostics {
     info(m: string, ...a: unknown[]): void;
     warn(m: string, ...a: unknown[]): void;
     error(m: string, ...a: unknown[]): void;
 }
-/** No-op — useful in tests. */
+/** No-op - useful in tests. */
 declare class NullDiagnostics implements Diagnostics {
     info(): void;
     warn(): void;
@@ -43,7 +43,7 @@ declare function isSuccess(r: TransportResponse): boolean;
 /** Outbound port: where the SDK obtains the OpenAPI document. */
 interface SpecSource {
     /** Returns the raw OpenAPI document, or `null` when unavailable.
-     *  Implementations should NOT throw — callers treat null as
+     *  Implementations should NOT throw - callers treat null as
      *  "validator inactive". */
     fetch(): Promise<string | null>;
 }

@@ -1,6 +1,6 @@
 /** Pure validator: given a parsed [[OpenApiSpec]] and a request
  *  (method/path/headers/query/body), produce a [[SDKValidationResult]].
- *  No I/O. Never throws — validation is advisory and must fail open.
+ *  No I/O. Never throws - validation is advisory and must fail open.
  *
  *  Violation taxonomy (identical across Argos SDKs):
  *    UNKNOWN_ROUTE 80 · MISSING_PARAM 60 · INVALID_BODY 50 · TYPE_MISMATCH 30

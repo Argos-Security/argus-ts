@@ -35,7 +35,7 @@ function requireString(parent: Record<string, unknown>, field: string, path: str
   return value;
 }
 
-/** Strict v2 parser — same required fields as the Go parser. */
+/** Strict v2 parser - same required fields as the Go parser. */
 export function parseV2Event(payload: unknown): ParsedV2Event {
   if (!isObject(payload)) throw new ParseError('payload');
   if (!isObject(payload.event)) throw new ParseError('event');

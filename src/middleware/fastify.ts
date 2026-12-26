@@ -22,7 +22,7 @@ export interface FastifyMiddlewareOptions {
 const DEFAULT_EXCLUDE_PATHS = ['/health', '/metrics', '/_health'];
 
 // Wrapped in fastify-plugin so the preHandler hook bubbles up to the parent
-// Fastify instance — otherwise Fastify's encapsulation would silently hide it.
+// Fastify instance - otherwise Fastify's encapsulation would silently hide it.
 export const createFastifyMiddleware = fp<FastifyMiddlewareOptions>(async (
   fastify,
   options
