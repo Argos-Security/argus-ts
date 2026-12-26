@@ -124,7 +124,7 @@ the v2 shape with these defaults:
 | `event.method` | `method` → `POST` |
 | `event.path` | `path` → `/` |
 | `event.timestamp` | `timestamp` → now (ISO 8601) |
-| `actor.ip` | `actor.ip` / `ip_address` / `ip` / `metadata.client_ip` — **required** |
+| `actor.ip` | `actor.ip` / `ip_address` / `ip` / `metadata.client_ip` (**required**) |
 | `actor.user_id` | `user_id` / `actor.user_id` / `metadata.externalID` → `anonymous` |
 | `actor.ua` | `user_agent` / `ua` / `actor.ua` → `""` |
 | `data.body` | `data.body` / `body`, otherwise JSON of unmapped flat fields |
@@ -226,15 +226,15 @@ See [docs/limits.md](docs/limits.md) for the full list. Notable ones:
   the request stream.
 - OpenAPI validation is advisory, local and request-only; it does not block.
 - The queue is per-process and in memory; a crash drops unflushed events.
-- `autoBlockTTL` is not transmitted to the gateway — server-side expiry is
+- `autoBlockTTL` is not transmitted to the gateway; server-side expiry is
   authoritative.
 
 ## Documentation
 
-- [docs/architecture.md](docs/architecture.md) — ports, adapters, data flow
-- [docs/verification.md](docs/verification.md) — claim → test inventory
-- [docs/benchmarks.md](docs/benchmarks.md) — measured overhead
-- [docs/limits.md](docs/limits.md) — what the SDK does not do
+- [docs/architecture.md](docs/architecture.md): ports, adapters, data flow
+- [docs/verification.md](docs/verification.md): claim → test inventory
+- [docs/benchmarks.md](docs/benchmarks.md): measured overhead
+- [docs/limits.md](docs/limits.md): what the SDK does not do
 
 ## Release
 
