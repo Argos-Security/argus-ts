@@ -83,7 +83,7 @@ export function createSupabaseMiddleware(
         try {
           const cloned = req.clone();
           bodyStr = await cloned.text();
-        } catch (_) {
+        } catch {
           // ignore body read errors
         }
       }
